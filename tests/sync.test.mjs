@@ -11,6 +11,10 @@ import {
 } from '../sidecars/codex_sync/lib/antigravity.mjs';
 import { buildHandoffPrompt } from '../sidecars/codex_sync/lib/sync-engine.mjs';
 import { normalizeWinPath, generateUuidV7 } from '../sidecars/codex_sync/lib/paths.mjs';
+import {
+  buildSidebarInjectionScript,
+  resolveDevToolsPortFile,
+} from '../sidecars/codex_sync/lib/cdp-sidebar.mjs';
 
 test('normalizeWinPath strips extended prefix and file URI', () => {
   assert.equal(normalizeWinPath('\\\\?\\D:\\MCU\\xiaozhi\\'), 'D:\\MCU\\xiaozhi');
@@ -57,4 +61,20 @@ test('listAgySessions and readAgyMessages read real local Antigravity data safel
     assert.ok(handoff.includes('[跨工具会话同步'));
     assert.ok(handoff.length <= 4600);
   }
+});
+
+test('resolveDevToolsPortFile and buildSidebarInjectionScript produce valid output', () => {
+  const winPath = resolveDevToolsPortFile({
+    platform: 'win32',
+    env: { APPDATA: 'C:\\Users\\demo\\AppData\\Roaming' },
+    home: 'C:\\Users\\demo',
+  });
+  assert.ok(winPath.endsWith('Antigravity\\DevToolsActivePort') || winPath.endsWith('Antigravity/DevToolsActivePort'));
+
+  const script = buildSidebarInjectionScript({ uiUrl: 'http://127.0.0.1:45678/' });
+  assert.ok(script.includes('http://127.0.0.1:45678/'));
+  assert.ok(script.includes('a[href="/customizations"]'));
+  assert.ok(script.includes('__agyCodexSyncSidebar'));
+  // Ensure the generated script parses cleanly as valid JS
+  assert.doesNotThrow(() => new Function(script));
 });
