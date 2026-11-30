@@ -1,9 +1,11 @@
 # agy-codex-sync — Antigravity ⇄ Codex Session Sync Plugin for Windows
 
-> **反重力 (Google Antigravity) ⇄ OpenAI Codex 双向对话同步插件（Windows 原生适配版）**
+> **反重力 (Google Antigravity) ⇄ OpenAI Codex 双向对话同步插件（Windows 原生适配 · Fork 增强版）**
+>
+> 本仓库 Fork 自 [Yalei888/agy-codex-sync](https://github.com/Yalei888/agy-codex-sync)，在原作者零依赖双向同步能力的基础上新增了**左侧栏快捷入口**，可一键在 Antigravity 官方右侧栏中弹出/收起同步面板。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?logo=windows)](https://github.com/Yalei888/agy-codex-sync)
+[![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?logo=windows)](https://github.com/s17765152890-gif/agy-codex-sync)
 [![Runtime: Node.js 22+](https://img.shields.io/badge/Node.js-22%2B%20(Zero%20Deps)-339933?logo=node.js)](https://nodejs.org/)
 
 在 **Google Antigravity（反重力）** 和 **OpenAI Codex Desktop** 之间来回切换时（比如额度用完、想换模型审查代码、或者接力继续同一个开发任务），不需要再手动复制粘贴聊天记录！
@@ -25,6 +27,9 @@
 
 ## 核心特性 · Features
 
+- **左侧栏快捷入口（Fork 新增）**
+  - 在 Antigravity 左侧栏「自定义」（或「Powertools」）下方自动注入 **「Codex 同步」** 快捷按钮。
+  - 点击即可一键打开/切换/收起 **Antigravity 官方右侧栏**中的「反重力 ⇄ Codex 同步」面板，无需每次从 `+ → 插件` 菜单逐层点击。
 - **可视化侧边栏面板（Sidecar UI）**
   - 在 Antigravity 侧栏直接查看本机所有 **Codex** 和 **Antigravity** 对话列表。
   - 支持按标题 / 项目路径实时搜索，点击任意对话即可**预览最近对话内容**，避免选错会话。
@@ -79,7 +84,7 @@
 在 PowerShell 中运行：
 
 ```powershell
-git clone https://github.com/Yalei888/agy-codex-sync.git
+git clone https://github.com/s17765152890-gif/agy-codex-sync.git
 cd agy-codex-sync
 powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
 ```
@@ -120,6 +125,7 @@ agy-codex-sync/
 │       ├── server.mjs                  # Sidecar HTTP API 服务
 │       ├── index.html                  # 侧栏可视化双栏交互界面
 │       └── lib/
+│           ├── cdp-sidebar.mjs         # 左侧栏快捷按钮注入 & 官方右侧栏联动
 │           ├── paths.mjs               # Windows 路径规范化 & SQLite 安全快照工具
 │           ├── codex.mjs               # Codex 会话读写与 UUIDv7 Rollout 生成器
 │           ├── antigravity.mjs         # Antigravity API 客户端 & Transcript 解析器
