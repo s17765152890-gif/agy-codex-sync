@@ -1,0 +1,42 @@
+{
+  "name": "@baixiangguo/agy-codex-sync",
+  "version": "1.1.0",
+  "description": "Windows Antigravity <-> OpenAI Codex bidirectional session sync plugin with left-sidebar quick launch and official right-panel integration (zero dependencies).",
+  "type": "module",
+  "license": "MIT",
+  "author": "s17765152890-gif (based on Yalei888)",
+  "homepage": "https://github.com/s17765152890-gif/agy-codex-sync#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/s17765152890-gif/agy-codex-sync.git"
+  },
+  "bugs": {
+    "url": "https://github.com/s17765152890-gif/agy-codex-sync/issues"
+  },
+  "keywords": [
+    "antigravity",
+    "codex",
+    "session-sync",
+    "sidecar",
+    "plugin"
+  ],
+  "files": [
+    "plugin.json",
+    "logo.svg",
+    "README.md",
+    "LICENSE",
+    "scripts/",
+    "sidecars/",
+    "skills/"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "test": "node --test tests/sync.test.mjs"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}
