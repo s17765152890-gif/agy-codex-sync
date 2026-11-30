@@ -71,8 +71,9 @@ test('resolveDevToolsPortFile and buildSidebarInjectionScript produce valid outp
   });
   assert.ok(winPath.endsWith('Antigravity\\DevToolsActivePort') || winPath.endsWith('Antigravity/DevToolsActivePort'));
 
-  const script = buildSidebarInjectionScript({ uiUrl: 'http://127.0.0.1:45678/' });
-  assert.ok(script.includes('http://127.0.0.1:45678/'));
+  const script = buildSidebarInjectionScript({ sidecarId: 'agy-codex-sync/codex_sync' });
+  assert.ok(script.includes('agy-codex-sync/codex_sync'));
+  assert.ok(script.includes('toggle-aux-sidebar'));
   assert.ok(script.includes('a[href="/customizations"]'));
   assert.ok(script.includes('__agyCodexSyncSidebar'));
   // Ensure the generated script parses cleanly as valid JS

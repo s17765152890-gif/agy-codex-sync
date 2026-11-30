@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-const INJECT_VERSION = '1.0.0';
+const INJECT_VERSION = '2.0.0';
+const SIDECAR_ID = 'agy-codex-sync/codex_sync';
 
 /**
  * Resolve the path to Antigravity's DevToolsActivePort file.
@@ -39,116 +40,55 @@ export function readCdpPort(portFile = resolveDevToolsPortFile()) {
 /**
  * Build the self-contained renderer script injected into Antigravity windows.
  * It adds a quick-launch button below "Customizations" (or Powertools) in the left
- * sidebar and toggles a docked, resizable right-side drawer hosting the Sidecar UI.
+ * sidebar and toggles this plugin inside Antigravity's official right-hand side panel.
  */
-export function buildSidebarInjectionScript({ uiUrl }) {
-  const safeUrl = JSON.stringify(String(uiUrl || ''));
+export function buildSidebarInjectionScript({ sidecarId = SIDECAR_ID } = {}) {
+  const safeSidecarId = JSON.stringify(String(sidecarId));
   const safeVer = JSON.stringify(INJECT_VERSION);
 
   return `(() => {
-    const UI_URL = ${safeUrl};
+    const SIDECAR_ID = ${safeSidecarId};
     const VERSION = ${safeVer};
     const GLOBAL_KEY = '__agyCodexSyncSidebar';
     const BTN_ATTR = 'data-agy-codex-sync-root';
-    const WIDTH_KEY = 'agy_codex_sync_drawer_width';
+    const TAB_TITLES = ['反重力 ⇄ Codex 同步', 'Codex 同步'];
 
-    if (!UI_URL) return;
     const prev = globalThis[GLOBAL_KEY];
-    if (prev && prev.version === VERSION && prev.uiUrl === UI_URL) {
+    if (prev && prev.version === VERSION && prev.sidecarId === SIDECAR_ID) {
       prev.sync?.();
       return;
     }
     try { prev?.dispose?.(); } catch {}
 
-    let isOpen = false;
     let observer = null;
     let syncTimer = 0;
+    let busy = false;
 
-    const getDrawerWidth = () => {
-      try {
-        const saved = Number(localStorage.getItem(WIDTH_KEY));
-        if (saved >= 380 && saved <= 1200) return saved;
-      } catch {}
-      return Math.min(700, Math.max(440, Math.round(window.innerWidth * 0.48)));
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    const waitFor = async (selector, timeoutMs = 1500) => {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        const el = document.querySelector(selector);
+        if (el) return el;
+        await sleep(30);
+      }
+      return null;
     };
 
-    const ensureStyles = () => {
-      if (document.getElementById('agy-codex-sync-styles')) return;
-      const style = document.createElement('style');
-      style.id = 'agy-codex-sync-styles';
-      style.textContent = \`
-        [\${BTN_ATTR}="drawer"] {
-          position: fixed;
-          top: 38px;
-          right: 0;
-          bottom: 0;
-          z-index: 45;
-          display: flex;
-          flex-direction: column;
-          background: hsl(var(--background, 240 10% 8%));
-          border-left: 1px solid hsl(var(--border, 240 6% 20%));
-          box-shadow: -8px 0 28px rgba(0, 0, 0, 0.35);
-          color: hsl(var(--foreground, 0 0% 95%));
-        }
-        [\${BTN_ATTR}="resizer"] {
-          position: absolute;
-          top: 0;
-          left: -3px;
-          bottom: 0;
-          width: 6px;
-          cursor: ew-resize;
-          z-index: 2;
-        }
-        [\${BTN_ATTR}="resizer"]:hover,
-        [\${BTN_ATTR}="resizer"][data-dragging="1"] {
-          background: rgba(59, 130, 246, 0.45);
-        }
-        [\${BTN_ATTR}="header"] {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 8px;
-          height: 36px;
-          padding: 0 10px 0 12px;
-          border-bottom: 1px solid hsl(var(--border, 240 6% 20%));
-          background: hsl(var(--sidebar-background, 240 8% 10%));
-          font-size: 12px;
-          font-weight: 500;
-          user-select: none;
-          flex-shrink: 0;
-        }
-        [\${BTN_ATTR}="close-btn"] {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          width: 24px;
-          height: 24px;
-          border-radius: 6px;
-          border: none;
-          background: transparent;
-          color: hsl(var(--muted-foreground, 240 5% 65%));
-          cursor: pointer;
-        }
-        [\${BTN_ATTR}="close-btn"]:hover {
-          background: hsl(var(--muted, 240 5% 18%));
-          color: hsl(var(--foreground, 0 0% 98%));
-        }
-        [\${BTN_ATTR}="iframe"] {
-          flex: 1;
-          width: 100%;
-          height: 100%;
-          border: none;
-          background: transparent;
-        }
-      \`;
-      document.head.appendChild(style);
-    };
+    const isOfficialSidePanelOpen = () =>
+      document.querySelector('[data-testid="toggle-aux-sidebar"]')?.getAttribute('aria-expanded') === 'true';
+
+    const isCodexSyncVisible = () =>
+      isOfficialSidePanelOpen() &&
+      document.querySelector(\`[data-testid="sidecar-iframe-slot"][data-sidecar-id="\${SIDECAR_ID}"]\`)?.getAttribute('data-visible') === 'true';
 
     const updateButtonState = () => {
       const btn = document.querySelector(\`[\${BTN_ATTR}="sidebar-btn"]\`);
       if (!btn) return;
-      btn.setAttribute('aria-pressed', isOpen ? 'true' : 'false');
-      if (isOpen) {
+      const active = isCodexSyncVisible();
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      if (active) {
         btn.classList.add('bg-sidebar-muted', 'text-foreground');
         btn.classList.remove('bg-transparent', 'text-secondary-foreground');
       } else {
@@ -157,88 +97,72 @@ export function buildSidebarInjectionScript({ uiUrl }) {
       }
     };
 
-    const closeDrawer = () => {
-      isOpen = false;
-      const drawer = document.querySelector(\`[\${BTN_ATTR}="drawer"]\`);
-      if (drawer) drawer.style.display = 'none';
-      updateButtonState();
-    };
-
-    const openDrawer = () => {
-      ensureStyles();
-      isOpen = true;
-      let drawer = document.querySelector(\`[\${BTN_ATTR}="drawer"]\`);
-      if (!drawer) {
-        drawer = document.createElement('aside');
-        drawer.setAttribute(BTN_ATTR, 'drawer');
-        drawer.style.width = getDrawerWidth() + 'px';
-
-        const resizer = document.createElement('div');
-        resizer.setAttribute(BTN_ATTR, 'resizer');
-        resizer.addEventListener('mousedown', (ev) => {
-          ev.preventDefault();
-          resizer.setAttribute('data-dragging', '1');
-          const iframe = drawer.querySelector('iframe');
-          if (iframe) iframe.style.pointerEvents = 'none';
-          const onMove = (e) => {
-            const w = Math.min(Math.max(380, window.innerWidth - e.clientX), Math.min(1200, window.innerWidth - 260));
-            drawer.style.width = w + 'px';
-            try { localStorage.setItem(WIDTH_KEY, String(Math.round(w))); } catch {}
-          };
-          const onUp = () => {
-            resizer.removeAttribute('data-dragging');
-            if (iframe) iframe.style.pointerEvents = '';
-            window.removeEventListener('mousemove', onMove);
-            window.removeEventListener('mouseup', onUp);
-          };
-          window.addEventListener('mousemove', onMove);
-          window.addEventListener('mouseup', onUp);
-        });
-
-        const header = document.createElement('div');
-        header.setAttribute(BTN_ATTR, 'header');
-
-        const title = document.createElement('div');
-        title.style.display = 'flex';
-        title.style.alignItems = 'center';
-        title.style.gap = '6px';
-        title.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4"/><path d="M17 8v12m0 0l4-4m-4 4l-4-4"/></svg><span>反重力 ⇄ Codex 同步</span>';
-
-        const closeBtn = document.createElement('button');
-        closeBtn.type = 'button';
-        closeBtn.setAttribute(BTN_ATTR, 'close-btn');
-        closeBtn.title = '关闭面板 (Esc)';
-        closeBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
-        closeBtn.addEventListener('click', closeDrawer);
-
-        header.appendChild(title);
-        header.appendChild(closeBtn);
-
-        const iframe = document.createElement('iframe');
-        iframe.setAttribute(BTN_ATTR, 'iframe');
-        iframe.src = UI_URL;
-
-        drawer.appendChild(resizer);
-        drawer.appendChild(header);
-        drawer.appendChild(iframe);
-        document.body.appendChild(drawer);
-      } else {
-        drawer.style.display = 'flex';
-        const iframe = drawer.querySelector('iframe');
-        if (iframe && iframe.src !== UI_URL) iframe.src = UI_URL;
+    const findExistingTabButton = () => {
+      for (const tab of document.querySelectorAll('.agy-aux-tab')) {
+        const text = tab.textContent?.trim() || '';
+        if (TAB_TITLES.some((title) => text.includes(title))) {
+          return tab.querySelector('button');
+        }
       }
-      updateButtonState();
+      return null;
     };
 
-    const toggleDrawer = () => {
-      if (isOpen) closeDrawer();
-      else openDrawer();
-    };
+    const toggleOfficialSidePanel = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const toggleBtn = document.querySelector('[data-testid="toggle-aux-sidebar"]');
+        if (!toggleBtn) return;
 
-    const onKeyDown = (ev) => {
-      if (ev.key === 'Escape' && isOpen) closeDrawer();
+        // If already open and showing Codex Sync, collapse the official side panel
+        if (isCodexSyncVisible()) {
+          toggleBtn.click();
+          await sleep(80);
+          return;
+        }
+
+        // 1. Open the official right-hand side panel if collapsed
+        if (!isOfficialSidePanelOpen()) {
+          toggleBtn.click();
+          await sleep(120);
+        }
+
+        // 2. If the tab is already open in the official tab bar, switch to it
+        const existingTabBtn = findExistingTabButton();
+        if (existingTabBtn) {
+          existingTabBtn.click();
+          await sleep(60);
+          return;
+        }
+
+        // 3. Otherwise open it via the official New Tab -> Plugins -> Codex Sync menu
+        let extTrigger = document.querySelector('[data-testid="new-tab-card-extensions"]');
+        if (!extTrigger) {
+          const newTabBtn = await waitFor('[data-testid="side-panel-new-tab-button"]', 1000);
+          if (newTabBtn) {
+            newTabBtn.click();
+            extTrigger = await waitFor('[data-testid="new-tab-card-extensions"]', 1000);
+          }
+        }
+        if (!extTrigger) return;
+
+        extTrigger.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }));
+        extTrigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        extTrigger.click();
+
+        const submenuItem = await waitFor(
+          \`[data-testid="plugins-submenu-item"][data-sidecar-id="\${SIDECAR_ID}"]\`,
+          1500
+        );
+        if (submenuItem) {
+          submenuItem.click();
+          await sleep(80);
+        }
+      } finally {
+        busy = false;
+        updateButtonState();
+      }
     };
-    window.addEventListener('keydown', onKeyDown);
 
     const mountSidebarButton = () => {
       const customizations = document.querySelector('a[href="/customizations"]');
@@ -254,9 +178,9 @@ export function buildSidebarInjectionScript({ uiUrl }) {
         btn.type = 'button';
         btn.setAttribute(BTN_ATTR, 'sidebar-btn');
         btn.className = 'agy-button agy-button-custom inline-flex items-center font-medium transition-colors select-none outline-none cursor-pointer disabled:opacity-50 flex-grow w-full justify-start select-none font-normal min-w-0 gap-1.5 px-2 rounded-lg py-1.5 bg-transparent text-secondary-foreground hover:bg-sidebar-muted hover:text-foreground';
-        btn.title = '打开反重力 ⇄ Codex 会话同步面板';
+        btn.title = '打开/收起官方右侧栏「反重力 ⇄ Codex 同步」';
         btn.innerHTML = '<span class="shrink-0 flex items-center"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 16V4m0 0L3 8m4-4l4 4"/><path d="M17 8v12m0 0l4-4m-4 4l-4-4"/></svg></span><span class="truncate">Codex 同步</span>';
-        btn.addEventListener('click', toggleDrawer);
+        btn.addEventListener('click', () => { void toggleOfficialSidePanel(); });
       }
 
       const expectedNext = anchor ? anchor.nextSibling : null;
@@ -275,21 +199,24 @@ export function buildSidebarInjectionScript({ uiUrl }) {
     };
 
     observer = new MutationObserver(scheduleSync);
-    observer.observe(document.documentElement, { childList: true, subtree: true });
+    observer.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-expanded', 'data-visible'],
+    });
     mountSidebarButton();
 
     globalThis[GLOBAL_KEY] = {
       version: VERSION,
-      uiUrl: UI_URL,
+      sidecarId: SIDECAR_ID,
       sync: mountSidebarButton,
-      open: openDrawer,
-      close: closeDrawer,
-      toggle: toggleDrawer,
+      toggle: toggleOfficialSidePanel,
       dispose: () => {
         clearTimeout(syncTimer);
         observer?.disconnect();
-        window.removeEventListener('keydown', onKeyDown);
         document.querySelectorAll(\`[\${BTN_ATTR}]\`).forEach((el) => el.remove());
+        // Clean up legacy v1 drawer/styles if upgrading from v1
         document.getElementById('agy-codex-sync-styles')?.remove();
         delete globalThis[GLOBAL_KEY];
       },
@@ -300,7 +227,7 @@ export function buildSidebarInjectionScript({ uiUrl }) {
 /**
  * Connect to Antigravity's CDP port and keep the sidebar quick-launch button injected.
  */
-export function startCdpSidebarInjector({ getUiUrl, pollIntervalMs = 3500 } = {}) {
+export function startCdpSidebarInjector({ sidecarId = SIDECAR_ID, pollIntervalMs = 3500 } = {}) {
   const attachedTargets = new Set();
   let stopped = false;
 
@@ -334,8 +261,6 @@ export function startCdpSidebarInjector({ getUiUrl, pollIntervalMs = 3500 } = {}
 
   const tick = async () => {
     if (stopped) return;
-    const uiUrl = typeof getUiUrl === 'function' ? getUiUrl() : '';
-    if (!uiUrl) return;
     const port = readCdpPort();
     if (!port) return;
 
@@ -356,7 +281,7 @@ export function startCdpSidebarInjector({ getUiUrl, pollIntervalMs = 3500 } = {}
         if (!activeIds.has(oldId)) attachedTargets.delete(oldId);
       }
 
-      const script = buildSidebarInjectionScript({ uiUrl });
+      const script = buildSidebarInjectionScript({ sidecarId });
       for (const page of pages) {
         if (attachedTargets.has(page.id)) continue;
         try {
