@@ -15,6 +15,7 @@ import {
   hasConversationService,
   listAgySessions,
   readAgyMessages,
+  readPowertoolsTypography,
 } from './lib/antigravity.mjs';
 import {
   buildHandoffPrompt,
@@ -36,7 +37,14 @@ for (const stream of [process.stdout, process.stderr]) {
 
 const app = new SidecarApp();
 
-app.page('/', () => readFileSync(join(__dirname, 'index.html'), 'utf8'));
+app.page('/', () => {
+  const html = readFileSync(join(__dirname, 'index.html'), 'utf8');
+  const typo = readPowertoolsTypography();
+  const safeFont = typo.fontFamily.replace(/["\\]/g, '');
+  const weightRule = typo.fontWeight ? `body { font-weight: ${typo.fontWeight}; }` : '';
+  const fontCss = safeFont ? `:root { --ui-font: "${safeFont}", var(--ui-font-default); } ${weightRule}` : '';
+  return html.replace('/*__POWERTOOLS_FONT_CSS__*/', fontCss);
+});
 
 app.api('/api/overview', async (data = {}) => {
   const includeArchived = Boolean(data.includeArchived);
@@ -56,6 +64,7 @@ app.api('/api/overview', async (data = {}) => {
     ok: true,
     hasConversationService: hasConversationService(),
     defaultCodexProvider: detectDefaultCodexProvider(),
+    typography: readPowertoolsTypography(),
     agyProjects,
     codexProjects,
     pairs,

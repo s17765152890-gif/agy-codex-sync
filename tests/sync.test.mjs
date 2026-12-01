@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import {
   listCodexProjects,
   listCodexSessions,
@@ -10,6 +14,7 @@ import {
   listAgySessions,
   matchAgyProjectByCwd,
   readAgyMessages,
+  readPowertoolsTypography,
 } from '../sidecars/codex_sync/lib/antigravity.mjs';
 import { buildHandoffPrompt } from '../sidecars/codex_sync/lib/sync-engine.mjs';
 import { normalizeWinPath, generateUuidV7 } from '../sidecars/codex_sync/lib/paths.mjs';
@@ -100,4 +105,22 @@ test('extractAgyProjects and matchAgyProjectByCwd resolve exact and ancestor pat
   assert.equal(matchAgyProjectByCwd('e:/safety_asse/', projects)?.id, 'pid-safety');
   assert.equal(matchAgyProjectByCwd('E:\\Safety_Asse\\20261120', projects)?.id, 'pid-safety');
   assert.equal(matchAgyProjectByCwd('E:\\Safety_Asse_Backup', projects), null);
+});
+
+test('readPowertoolsTypography reads valid font settings and falls back safely', () => {
+  const tmpFile = join(tmpdir(), `pt-typo-${randomUUID()}.json`);
+  try {
+    assert.deepEqual(readPowertoolsTypography(tmpFile), { fontFamily: '', fontWeight: 0 });
+
+    writeFileSync(tmpFile, JSON.stringify({ enabled: true, customFont: 'ChillHuoSong_F', customFontWeight: 500 }), 'utf8');
+    assert.deepEqual(readPowertoolsTypography(tmpFile), { fontFamily: 'ChillHuoSong_F', fontWeight: 500 });
+
+    writeFileSync(tmpFile, JSON.stringify({ enabled: false, customFont: 'ChillHuoSong_F', customFontWeight: 500 }), 'utf8');
+    assert.deepEqual(readPowertoolsTypography(tmpFile), { fontFamily: '', fontWeight: 0 });
+
+    writeFileSync(tmpFile, JSON.stringify({ enabled: true, customFont: 'Arial; color: red', customFontWeight: 999 }), 'utf8');
+    assert.deepEqual(readPowertoolsTypography(tmpFile), { fontFamily: '', fontWeight: 0 });
+  } finally {
+    try { unlinkSync(tmpFile); } catch {}
+  }
 });

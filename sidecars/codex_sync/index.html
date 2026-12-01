@@ -21,8 +21,12 @@
       --primary-text: #09090b;
       --ok: #4ade80;
       --danger: #f87171;
+      --ui-font-default: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      --ui-font: var(--ui-font-default);
     }
+    /*__POWERTOOLS_FONT_CSS__*/
     * { box-sizing: border-box; }
+    button, input, select, textarea { font-family: inherit; }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb {
@@ -32,7 +36,7 @@
     ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.22); }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      font-family: var(--ui-font);
       -webkit-font-smoothing: antialiased;
       font-variant-numeric: tabular-nums;
       background: var(--bg);
@@ -656,11 +660,32 @@
       return best;
     }
 
+    function applyTypography(typo) {
+      const safeFont = String(typo?.fontFamily || '').replace(/["\\]/g, '').trim();
+      if (safeFont) {
+        document.documentElement.style.setProperty('--ui-font', `"${safeFont}", var(--ui-font-default)`);
+        document.body.style.fontWeight = typo?.fontWeight ? String(typo.fontWeight) : '';
+        return;
+      }
+      document.body.style.fontWeight = '';
+      try {
+        const pf = window.parent?.getComputedStyle?.(window.parent.document.body)?.fontFamily;
+        if (pf) {
+          document.documentElement.style.setProperty('--ui-font', `${pf}, var(--ui-font-default)`);
+          return;
+        }
+      } catch {
+        // Cross-origin parent or standalone view falls back to default font
+      }
+      document.documentElement.style.setProperty('--ui-font', 'var(--ui-font-default)');
+    }
+
     async function loadOverview() {
       $('listWrap').innerHTML = '<div class="empty">正在读取本地会话...</div>';
       try {
         const data = await callApi('/api/overview');
         state.overview = data;
+        applyTypography(data.typography);
         $('statsPill').textContent = `反重力 ${data.agySessions.length} · Codex ${data.codexSessions.length}`;
 
         const agySel = $('agyProjectSelect');

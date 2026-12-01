@@ -1,6 +1,6 @@
 {
   "name": "@baixiangguo/agy-codex-sync",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Windows Antigravity <-> OpenAI Codex bidirectional session sync plugin with left-sidebar quick launch and official right-panel integration (zero dependencies).",
   "type": "module",
   "license": "MIT",

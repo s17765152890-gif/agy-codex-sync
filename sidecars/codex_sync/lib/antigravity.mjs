@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import {
   AGY_BRAIN_DIR,
+  AGY_DIR,
   AGY_SUMMARIES_DB,
   normalizeWinPath,
   pathCompareKey,
@@ -298,4 +299,34 @@ export function matchAgyProjectByCwd(targetCwd, agyProjects = []) {
   }
 
   return bestMatch;
+}
+
+const VALID_FONT_WEIGHTS = new Set([300, 400, 500, 600, 700]);
+const UNSAFE_FONT_CHARS_RE = /[;{}\\<>\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+
+/**
+ * Read custom UI font settings from agy-powertools if installed and enabled.
+ */
+export function readPowertoolsTypography(
+  settingsPath = join(AGY_DIR, 'plugin_data', 'agy-powertools', 'settings.json')
+) {
+  if (!settingsPath || !existsSync(settingsPath)) {
+    return { fontFamily: '', fontWeight: 0 };
+  }
+  try {
+    const raw = JSON.parse(readFileSync(settingsPath, 'utf8'));
+    if (raw?.enabled === false) {
+      return { fontFamily: '', fontWeight: 0 };
+    }
+    const rawFont = typeof raw?.customFont === 'string' ? raw.customFont.trim() : '';
+    const fontFamily =
+      rawFont.length > 0 && rawFont.length <= 128 && !UNSAFE_FONT_CHARS_RE.test(rawFont)
+        ? rawFont
+        : '';
+    const w = Number(raw?.customFontWeight || 0);
+    const fontWeight = VALID_FONT_WEIGHTS.has(w) ? w : 0;
+    return { fontFamily, fontWeight };
+  } catch {
+    return { fontFamily: '', fontWeight: 0 };
+  }
 }
