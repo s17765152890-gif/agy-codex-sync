@@ -30,14 +30,15 @@
 - **左侧栏快捷入口（Fork 新增）**
   - 在 Antigravity 左侧栏「自定义」（或「Powertools」）下方自动注入 **「Codex 同步」** 快捷按钮。
   - 点击即可一键打开/切换/收起 **Antigravity 官方右侧栏**中的「反重力 ⇄ Codex 同步」面板，无需每次从 `+ → 插件` 菜单逐层点击。
-- **可视化侧边栏面板（Sidecar UI）**
-  - 在 Antigravity 侧栏直接查看本机所有 **Codex** 和 **Antigravity** 对话列表。
-  - 支持按标题 / 项目路径实时搜索，点击任意对话即可**预览最近对话内容**，避免选错会话。
+- **可视化侧边栏面板（Sidecar UI · v1.2.0 升级）**
+  - 采用与 Antigravity 原生暗色界面一致的**左右分栏 + 文件夹分组折叠树**布局：左侧按工作目录归类并默认折叠较早项目，右侧全高展示对话记录与导入控制栏。
+  - 支持按标题 / 项目路径实时搜索，点击任意对话即可**预览最近对话内容**（自动过滤内部记忆引用标签），避免选错会话。
   - 自动过滤 Codex 后台 Subagent 记录，只展示顶层用户对话。
 - **Codex ➔ 一键导入反重力（Antigravity）**
   - 自动读取 `~/.codex/sessions/**/rollout-*.jsonl` 与 `~/.codex/state_5.sqlite`（只读快照）。
   - 自动清洗 `<environment_context>`、`<skills_instructions>`、`<tools>` 等系统注入噪声，只保留真实对话内容。
   - 长对话自动按 Token 预算智能压缩（保留首轮需求、历史提问摘要和最近完整对话）。
+  - **自动匹配 Antigravity 目标项目**：导入时自动按 Codex 原工作目录（含子目录向上匹配）归入对应 Antigravity 项目，也支持手动切换目标项目或指定为「暂存会话」。
   - 直接调用 Antigravity 官方本地 `ConversationService/CreateConversation` 接口，在反重力左侧栏新建一条带上下文的对话（可选 Flash / Pro / Flash Lite 模型），也支持一键复制交接上下文手动粘贴到当前对话。
 - **反重力 ➔ 一键导入 Codex**
   - 自动解析 Antigravity 的 `brain/<id>/.system_generated/logs/transcript.jsonl`（无需逆向 `.pb`）。

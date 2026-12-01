@@ -11,6 +11,7 @@ import {
   readCodexMessages,
 } from './lib/codex.mjs';
 import {
+  extractAgyProjects,
   hasConversationService,
   listAgySessions,
   readAgyMessages,
@@ -39,11 +40,13 @@ app.page('/', () => readFileSync(join(__dirname, 'index.html'), 'utf8'));
 
 app.api('/api/overview', async (data = {}) => {
   const includeArchived = Boolean(data.includeArchived);
-  const [agySessions, codexSessions, codexProjects] = await Promise.all([
-    listAgySessions({ includeArchived, limit: 150 }),
+  const [allAgySessions, codexSessions, codexProjects] = await Promise.all([
+    listAgySessions({ includeArchived: true, limit: 500 }),
     Promise.resolve(listCodexSessions({ includeArchived, limit: 150 })),
     Promise.resolve(listCodexProjects()),
   ]);
+  const agyProjects = extractAgyProjects(allAgySessions);
+  const agySessions = (includeArchived ? allAgySessions : allAgySessions.filter((s) => !s.archived)).slice(0, 150);
   const { pairs } = readPairsStore();
 
   const agyLinked = new Set(pairs.map((p) => p.agyId));
@@ -53,6 +56,7 @@ app.api('/api/overview', async (data = {}) => {
     ok: true,
     hasConversationService: hasConversationService(),
     defaultCodexProvider: detectDefaultCodexProvider(),
+    agyProjects,
     codexProjects,
     pairs,
     agySessions: agySessions.map((s) => ({ ...s, linked: agyLinked.has(s.id) })),
@@ -126,6 +130,7 @@ app.api('/api/import-to-agy', async (data = {}) => {
     customTitle: String(data.customTitle || ''),
     model: String(data.model || 'flash'),
     projectId: String(data.projectId || ''),
+    autoMatchProject: data.autoMatchProject !== false,
   });
 });
 

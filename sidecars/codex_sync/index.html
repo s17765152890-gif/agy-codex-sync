@@ -6,22 +6,35 @@
   <title>反重力 ⇄ Codex 同步</title>
   <style>
     :root {
-      --bg: #0f131a;
-      --panel: #161b25;
-      --panel-2: #1d2432;
-      --border: #2a3345;
-      --text: #e6edf7;
-      --muted: #8b9bb4;
-      --accent-agy: #00d4ff;
-      --accent-codex: #ff3e9d;
-      --ok: #22c55e;
-      --warn: #f59e0b;
-      --danger: #ef4444;
+      --bg: #0f0f11;
+      --surface: #141416;
+      --surface-2: #1b1b1e;
+      --surface-hover: rgba(255, 255, 255, 0.045);
+      --surface-active: rgba(255, 255, 255, 0.085);
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #ededef;
+      --text-secondary: #a1a1aa;
+      --muted: #71717a;
+      --primary-bg: #f4f4f5;
+      --primary-bg-hover: #ffffff;
+      --primary-text: #09090b;
+      --ok: #4ade80;
+      --danger: #f87171;
     }
     * { box-sizing: border-box; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.22); }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      font-variant-numeric: tabular-nums;
       background: var(--bg);
       color: var(--text);
       font-size: 13px;
@@ -32,12 +45,12 @@
       overflow: hidden;
     }
     .header {
-      padding: 12px 14px;
-      background: var(--panel);
+      padding: 12px 14px 10px;
+      background: var(--surface);
       border-bottom: 1px solid var(--border);
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
     }
     .header-top {
       display: flex;
@@ -49,49 +62,48 @@
       display: flex;
       align-items: center;
       gap: 8px;
-      font-weight: 700;
-      font-size: 14px;
+      font-weight: 600;
+      font-size: 13px;
+      letter-spacing: -0.01em;
+      color: var(--text);
     }
     .brand .pill {
       font-size: 11px;
-      font-weight: 600;
-      padding: 2px 7px;
-      border-radius: 999px;
-      background: rgba(0, 212, 255, 0.14);
-      color: var(--accent-agy);
-      border: 1px solid rgba(0, 212, 255, 0.35);
+      font-weight: 500;
+      padding: 1px 7px;
+      border-radius: 5px;
+      background: var(--surface-2);
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
     }
     .tabs {
+      background: #0b0b0d;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 3px;
       display: grid;
       grid-template-columns: 1fr 1fr auto;
-      gap: 6px;
+      gap: 2px;
     }
     .tab-btn {
-      background: var(--panel-2);
-      color: var(--muted);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 7px 10px;
+      background: transparent;
+      color: var(--text-secondary);
+      border: none;
+      border-radius: 5px;
+      padding: 5px 10px;
       cursor: pointer;
-      font-weight: 600;
+      font-weight: 500;
       font-size: 12px;
-      transition: all 0.15s;
+      transition: background 0.12s, color 0.12s;
     }
-    .tab-btn:hover { color: var(--text); border-color: #3f4d68; }
-    .tab-btn.active.to-agy {
-      background: rgba(0, 212, 255, 0.14);
-      color: var(--accent-agy);
-      border-color: var(--accent-agy);
-    }
-    .tab-btn.active.to-codex {
-      background: rgba(255, 62, 157, 0.14);
-      color: var(--accent-codex);
-      border-color: var(--accent-codex);
-    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active,
+    .tab-btn.active.to-agy,
+    .tab-btn.active.to-codex,
     .tab-btn.active.pairs {
-      background: rgba(34, 197, 94, 0.14);
-      color: var(--ok);
-      border-color: var(--ok);
+      background: #27272a;
+      color: #fafafa;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
     }
     .toolbar {
       display: flex;
@@ -101,134 +113,336 @@
       background: var(--bg);
       color: var(--text);
       border: 1px solid var(--border);
-      border-radius: 7px;
+      border-radius: 6px;
       padding: 6px 9px;
       font-size: 12px;
       outline: none;
+      transition: border-color 0.12s;
     }
-    .input:focus, .select:focus { border-color: var(--accent-agy); }
+    .input::placeholder { color: var(--muted); }
+    .input:focus, .select:focus { border-color: rgba(255, 255, 255, 0.28); }
+    .select option { background: #18181b; color: var(--text); }
     .toolbar .input { flex: 1; }
     .btn {
-      background: var(--panel-2);
+      background: var(--surface-2);
       color: var(--text);
       border: 1px solid var(--border);
-      border-radius: 7px;
-      padding: 6px 11px;
+      border-radius: 6px;
+      padding: 5px 11px;
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 500;
       cursor: pointer;
-      transition: all 0.15s;
+      transition: background 0.12s, border-color 0.12s;
       white-space: nowrap;
     }
-    .btn:hover:not(:disabled) { border-color: #536485; background: #252f42; }
+    .btn:hover:not(:disabled) {
+      background: #27272a;
+      border-color: var(--border-strong);
+    }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .btn-primary-agy {
-      background: linear-gradient(135deg, #00a8e8, #00d4ff);
-      color: #07131c;
-      border: none;
-    }
-    .btn-primary-agy:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn-primary-agy,
     .btn-primary-codex {
-      background: linear-gradient(135deg, #d9267a, #ff3e9d);
-      color: #fff;
-      border: none;
+      background: var(--primary-bg);
+      color: var(--primary-text);
+      border: 1px solid transparent;
+      font-weight: 600;
     }
-    .btn-primary-codex:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn-primary-agy:hover:not(:disabled),
+    .btn-primary-codex:hover:not(:disabled) {
+      background: var(--primary-bg-hover);
+      border-color: transparent;
+    }
     .main {
       flex: 1;
       display: flex;
-      flex-direction: column;
+      flex-direction: row;
+      min-height: 0;
       overflow: hidden;
+    }
+    .sidebar-pane {
+      width: 42%;
+      min-width: 210px;
+      max-width: 340px;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+      background: var(--bg);
+    }
+    .sidebar-pane.full-width {
+      width: 100%;
+      max-width: none;
+      border-right: none;
+    }
+    .detail-pane {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      overflow: hidden;
+    }
+    .detail-empty {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      font-size: 12.5px;
+      padding: 20px;
+      text-align: center;
     }
     .list-wrap {
       flex: 1;
       overflow-y: auto;
-      padding: 8px 12px;
+      padding: 6px 8px;
       display: flex;
       flex-direction: column;
+      gap: 2px;
+    }
+    .folder-group {
+      display: flex;
+      flex-direction: column;
+      margin-bottom: 2px;
+    }
+    .folder-group-header {
+      display: flex;
+      align-items: center;
       gap: 6px;
+      padding: 5px 6px;
+      border-radius: 5px;
+      cursor: pointer;
+      color: var(--text-secondary);
+      font-size: 11.5px;
+      font-weight: 500;
+      user-select: none;
+      transition: background 0.12s, color 0.12s;
+    }
+    .folder-group-header:hover {
+      background: var(--surface-hover);
+      color: var(--text);
+    }
+    .folder-chevron {
+      flex-shrink: 0;
+      opacity: 0.65;
+      transition: transform 0.14s ease;
+    }
+    .folder-group-header.expanded .folder-chevron {
+      transform: rotate(90deg);
+    }
+    .folder-name {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .folder-count {
+      font-size: 10.5px;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+    .folder-group-items {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      margin-top: 1px;
     }
     .card {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 9px 11px;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      padding: 8px 10px;
       cursor: pointer;
-      transition: border-color 0.15s, background 0.15s;
+      transition: border-color 0.12s, background 0.12s;
     }
-    .card:hover { border-color: #425270; background: #1a2130; }
-    .card.selected {
-      border-color: var(--accent-agy);
-      background: rgba(0, 212, 255, 0.08);
+    .folder-group-items .card {
+      padding: 6px 8px 6px 20px;
     }
+    .card:hover { background: var(--surface-hover); }
+    .card.selected,
     .card.selected.codex-mode {
-      border-color: var(--accent-codex);
-      background: rgba(255, 62, 157, 0.08);
+      border-color: rgba(255, 255, 255, 0.12);
+      background: var(--surface-active);
     }
     .card-title {
-      font-weight: 600;
-      font-size: 13px;
-      margin-bottom: 4px;
+      font-weight: 500;
+      font-size: 12.5px;
+      color: var(--text);
+      margin-bottom: 3px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
     }
+    .folder-group-items .card-title {
+      margin-bottom: 0;
+    }
     .card-title span.text {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      flex: 1;
+      min-width: 0;
     }
-    .badge {
-      font-size: 10px;
-      padding: 1px 6px;
-      border-radius: 999px;
+    .row-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
       flex-shrink: 0;
     }
-    .badge.linked { background: rgba(34, 197, 94, 0.16); color: var(--ok); }
-    .badge.unlinked { background: rgba(139, 155, 180, 0.14); color: var(--muted); }
+    .linked-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--ok);
+      flex-shrink: 0;
+    }
+    .row-time {
+      font-size: 10.5px;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10.5px;
+      flex-shrink: 0;
+    }
+    .badge.linked {
+      background: rgba(74, 222, 128, 0.09);
+      color: #86efac;
+      border: 1px solid rgba(74, 222, 128, 0.18);
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+    .badge.linked::before {
+      content: "";
+      width: 5px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--ok);
+    }
+    .badge.unlinked {
+      background: transparent;
+      color: var(--muted);
+      padding: 1px 2px;
+    }
     .card-meta {
       font-size: 11px;
       color: var(--muted);
       display: flex;
+      align-items: center;
       justify-content: space-between;
       gap: 8px;
     }
+    .cwd-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+    }
     .card-meta .cwd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: var(--muted);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .drawer {
-      border-top: 1px solid var(--border);
-      background: var(--panel);
-      padding: 10px 12px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      min-height: 0;
+      overflow: hidden;
+      background: var(--bg);
+    }
+    .detail-header {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .detail-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .detail-cwd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      margin-top: 2px;
+    }
+    .preview-box {
+      flex: 1;
+      min-height: 0;
+      background: var(--bg);
+      padding: 12px 14px;
+      overflow-y: auto;
       display: flex;
       flex-direction: column;
       gap: 8px;
-      max-height: 48vh;
+      font-size: 12.5px;
     }
-    .preview-box {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 8px;
-      overflow-y: auto;
-      max-height: 150px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      font-size: 12px;
+    .detail-footer {
+      padding: 10px 14px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+    @media (max-width: 560px) {
+      .main { flex-direction: column; }
+      .sidebar-pane {
+        width: 100%;
+        max-width: none;
+        height: 46%;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+      .sidebar-pane.full-width { height: 100%; border-bottom: none; }
     }
     .msg {
-      padding: 6px 8px;
-      border-radius: 6px;
+      padding: 7px 9px;
+      border-radius: 5px;
+      font-size: 12px;
+      line-height: 1.5;
+      border: 1px solid transparent;
       white-space: pre-wrap;
       word-break: break-word;
     }
-    .msg.user { background: rgba(0, 212, 255, 0.1); border-left: 3px solid var(--accent-agy); }
-    .msg.assistant { background: rgba(255, 255, 255, 0.04); border-left: 3px solid var(--accent-codex); }
-    .msg-role { font-size: 10px; color: var(--muted); font-weight: 700; margin-bottom: 2px; }
+    .msg.user {
+      background: #1a1a1d;
+      border-color: rgba(255, 255, 255, 0.06);
+    }
+    .msg.assistant {
+      background: transparent;
+      border-color: rgba(255, 255, 255, 0.04);
+    }
+    .msg-role {
+      font-size: 10.5px;
+      color: var(--text-secondary);
+      font-weight: 600;
+      margin-bottom: 3px;
+      letter-spacing: 0.01em;
+    }
     .form-row {
       display: flex;
       gap: 6px;
@@ -241,7 +455,7 @@
       align-items: center;
       gap: 5px;
       font-size: 11px;
-      color: var(--muted);
+      color: var(--text-secondary);
       cursor: pointer;
     }
     .actions {
@@ -255,19 +469,19 @@
       bottom: 14px;
       left: 50%;
       transform: translateX(-50%);
-      background: #1e293b;
-      border: 1px solid var(--accent-agy);
+      background: #18181b;
+      border: 1px solid var(--border-strong);
       color: var(--text);
       padding: 8px 14px;
-      border-radius: 8px;
+      border-radius: 6px;
       font-size: 12px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
       z-index: 999;
       max-width: 92vw;
       display: none;
     }
     .toast.show { display: block; }
-    .toast.error { border-color: var(--danger); color: #fecaca; }
+    .toast.error { border-color: rgba(248, 113, 113, 0.45); color: #fecaca; }
     .empty {
       text-align: center;
       color: var(--muted);
@@ -293,52 +507,69 @@
 
     <div class="toolbar">
       <input class="input" id="searchInput" placeholder="搜索对话标题或项目路径..." />
+      <button class="btn" id="toggleGroupsBtn" title="展开或折叠全部文件夹">全部展开</button>
     </div>
   </div>
 
   <div class="main">
-    <div class="list-wrap" id="listWrap">
-      <div class="empty">正在读取本地会话...</div>
+    <div class="sidebar-pane" id="sidebarPane">
+      <div class="list-wrap" id="listWrap">
+        <div class="empty">正在读取本地会话...</div>
+      </div>
     </div>
 
-    <div class="drawer" id="drawer" style="display:none;">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-        <strong id="drawerTitle" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">已选会话预览</strong>
-        <span id="drawerCount" style="font-size:11px;color:var(--muted);flex-shrink:0;"></span>
-      </div>
-
-      <div class="preview-box" id="previewBox">点击列表中的对话查看预览</div>
-
-      <div id="toAgyOptions" style="display:none;flex-direction:column;gap:6px;">
-        <div class="form-row">
-          <input class="input" id="agyCustomTitle" placeholder="新反重力对话标题（留空自动生成）" />
-          <select class="select" id="agyModelSelect" style="flex:0 0 110px;">
-            <option value="flash">Flash (快)</option>
-            <option value="pro">Pro (强)</option>
-            <option value="flash_lite">Flash Lite</option>
-          </select>
+    <div class="detail-pane" id="detailPane">
+      <div class="detail-empty" id="detailEmpty">选择左侧任意会话查看对话内容与导入选项</div>
+      <div class="drawer" id="drawer" style="display:none;">
+        <div class="detail-header">
+          <div style="min-width:0;flex:1;">
+            <div class="detail-title" id="drawerTitle">已选会话预览</div>
+            <div class="detail-cwd" id="drawerCwd"></div>
+          </div>
+          <span id="drawerCount" style="font-size:11px;color:var(--muted);flex-shrink:0;"></span>
         </div>
-        <div class="actions">
-          <button class="btn" id="copyCodexHandoffBtn">复制上下文</button>
-          <button class="btn btn-primary-agy" id="doImportToAgyBtn">一键导入到反重力</button>
-        </div>
-      </div>
 
-      <div id="toCodexOptions" style="display:none;flex-direction:column;gap:6px;">
-        <div class="form-row">
-          <input class="input" id="codexCustomTitle" placeholder="新 Codex 对话标题（留空自动生成）" />
-          <select class="select" id="codexProjectSelect">
-            <option value="">自动匹配原工作目录</option>
-          </select>
-        </div>
-        <div class="form-row" style="justify-content:space-between;">
-          <label class="checkbox-label">
-            <input type="checkbox" id="registerSqliteChk" checked />
-            自动写入 Codex 侧栏索引（若 Codex 锁库将安全跳过）
-          </label>
-          <div class="actions">
-            <button class="btn" id="copyAgyHandoffBtn">复制上下文</button>
-            <button class="btn btn-primary-codex" id="doImportToCodexBtn">一键导入到 Codex</button>
+        <div class="preview-box" id="previewBox">点击列表中的对话查看预览</div>
+
+        <div class="detail-footer">
+          <div id="toAgyOptions" style="display:none;flex-direction:column;gap:6px;">
+            <div class="form-row">
+              <input class="input" id="agyCustomTitle" placeholder="新反重力对话标题（留空自动生成）" />
+              <select class="select" id="agyModelSelect" style="flex:0 0 110px;">
+                <option value="flash">Flash (快)</option>
+                <option value="pro">Pro (强)</option>
+                <option value="flash_lite">Flash Lite</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <select class="select" id="agyProjectSelect">
+                <option value="">自动匹配 Codex 原工作目录</option>
+                <option value="__scratch__">暂存会话（不绑定项目）</option>
+              </select>
+            </div>
+            <div class="actions">
+              <button class="btn" id="copyCodexHandoffBtn">复制上下文</button>
+              <button class="btn btn-primary-agy" id="doImportToAgyBtn">一键导入到反重力</button>
+            </div>
+          </div>
+
+          <div id="toCodexOptions" style="display:none;flex-direction:column;gap:6px;">
+            <div class="form-row">
+              <input class="input" id="codexCustomTitle" placeholder="新 Codex 对话标题（留空自动生成）" />
+              <select class="select" id="codexProjectSelect">
+                <option value="">自动匹配原工作目录</option>
+              </select>
+            </div>
+            <div class="form-row" style="justify-content:space-between;">
+              <label class="checkbox-label">
+                <input type="checkbox" id="registerSqliteChk" checked />
+                自动写入 Codex 侧栏索引（若 Codex 锁库将安全跳过）
+              </label>
+              <div class="actions">
+                <button class="btn" id="copyAgyHandoffBtn">复制上下文</button>
+                <button class="btn btn-primary-codex" id="doImportToCodexBtn">一键导入到 Codex</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -355,6 +586,9 @@
       selected: null,
       preview: null,
       busy: false,
+      collapsedGroups: new Set(),
+      initializedTabs: new Set(),
+      visibleGroupKeys: [],
     };
 
     const $ = (id) => document.getElementById(id);
@@ -394,12 +628,49 @@
         .replace(/>/g, '&gt;');
     }
 
+    function normalizePathKey(rawPath) {
+      if (!rawPath) return '';
+      let p = String(rawPath).trim();
+      if (p.startsWith('file:///')) {
+        try { p = decodeURIComponent(p.slice(8)); } catch { p = p.slice(8); }
+      }
+      if (p.startsWith('\\\\?\\') || p.startsWith('//?/')) p = p.slice(4);
+      return p.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
+    }
+
+    function matchAgyProject(cwd) {
+      const key = normalizePathKey(cwd);
+      if (!key) return null;
+      const projects = state.overview?.agyProjects || [];
+      let best = null;
+      let bestLen = -1;
+      for (const p of projects) {
+        const pKey = normalizePathKey(p.path);
+        if (!pKey) continue;
+        if (pKey === key) return p;
+        if (key.startsWith(pKey + '\\') && pKey.length > bestLen) {
+          bestLen = pKey.length;
+          best = p;
+        }
+      }
+      return best;
+    }
+
     async function loadOverview() {
       $('listWrap').innerHTML = '<div class="empty">正在读取本地会话...</div>';
       try {
         const data = await callApi('/api/overview');
         state.overview = data;
         $('statsPill').textContent = `反重力 ${data.agySessions.length} · Codex ${data.codexSessions.length}`;
+
+        const agySel = $('agyProjectSelect');
+        agySel.innerHTML = '<option value="">自动匹配 Codex 原工作目录</option><option value="__scratch__">暂存会话（不绑定项目）</option>';
+        for (const p of data.agyProjects || []) {
+          const opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = `${p.name} (${p.path || '无路径'})`;
+          agySel.appendChild(opt);
+        }
 
         const sel = $('codexProjectSelect');
         sel.innerHTML = '<option value="">自动匹配原工作目录</option>';
@@ -416,13 +687,46 @@
       }
     }
 
+    const FOLDER_ICON = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;opacity:0.7;"><path d="M2 4.2C2 3.54 2.54 3 3.2 3h2.9l1.3 1.5h5.4c.66 0 1.2.54 1.2 1.2v6.1c0 .66-.54 1.2-1.2 1.2H3.2C2.54 13 2 12.46 2 11.8V4.2z"/></svg>';
+    const CHEVRON_ICON = '<svg class="folder-chevron" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4l4 4-4 4"/></svg>';
+
+    function getFolderName(fullPath) {
+      if (!fullPath) return '默认工作区';
+      const parts = String(fullPath).split(/[\\/]/).filter(Boolean);
+      return parts.pop() || String(fullPath);
+    }
+
+    function cleanPreviewText(text) {
+      return String(text || '')
+        .replace(/<oai-mem-citation>[\s\S]*?<\/oai-mem-citation>/g, '')
+        .trim();
+    }
+
+    function updateToggleGroupsBtn() {
+      const btn = $('toggleGroupsBtn');
+      if (!btn) return;
+      if (state.tab === 'pairs') {
+        btn.style.display = 'none';
+        return;
+      }
+      btn.style.display = '';
+      const keys = state.visibleGroupKeys || [];
+      const allCollapsed = keys.length > 0 && keys.every((k) => state.collapsedGroups.has(k));
+      btn.textContent = allCollapsed ? '全部展开' : '全部折叠';
+    }
+
     function renderList() {
       const wrap = $('listWrap');
       if (!state.overview) return;
       const kw = state.search.trim().toLowerCase();
+      const isPairs = state.tab === 'pairs';
+      $('sidebarPane').classList.toggle('full-width', isPairs);
+      $('detailPane').style.display = isPairs ? 'none' : 'flex';
 
-      if (state.tab === 'pairs') {
+      if (isPairs) {
         $('drawer').style.display = 'none';
+        state.visibleGroupKeys = [];
+        updateToggleGroupsBtn();
         const pairs = (state.overview.pairs || []).filter((p) =>
           !kw || (p.title || '').toLowerCase().includes(kw) || (p.cwd || '').toLowerCase().includes(kw)
         );
@@ -437,7 +741,7 @@
               <button class="btn" style="padding:2px 7px;font-size:11px;" onclick="handleUnlink('${escapeHtml(p.id)}')">取消关联</button>
             </div>
             <div class="card-meta">
-              <span class="cwd">📁 ${escapeHtml(p.cwd || '无目录')}</span>
+              <span class="cwd-row">${FOLDER_ICON}<span class="cwd">${escapeHtml(p.cwd || '无目录')}</span></span>
               <span>同步于 ${fmtTime(p.lastSyncedAt)}</span>
             </div>
             <div class="card-meta" style="margin-top:4px;">
@@ -455,29 +759,92 @@
       );
 
       if (!items.length) {
+        state.visibleGroupKeys = [];
+        updateToggleGroupsBtn();
         wrap.innerHTML = `<div class="empty">没有找到匹配的 ${isCodex ? 'Codex' : '反重力'} 对话</div>`;
         return;
       }
 
-      wrap.innerHTML = items.map((s) => {
-        const selected = state.selected && state.selected.id === s.id && state.selected.source === (isCodex ? 'codex' : 'agy');
+      const groupMap = new Map();
+      for (const s of items) {
+        const fullPath = s.cwd || '';
+        const rawKey = normalizePathKey(fullPath) || '__default__';
+        const updatedMs = Number(s.updatedAtMs) || Date.parse(s.updatedAt || '') || 0;
+        let g = groupMap.get(rawKey);
+        if (!g) {
+          g = {
+            scopedKey: `${state.tab}::${rawKey}`,
+            fullPath: fullPath || '默认工作区',
+            name: getFolderName(fullPath),
+            maxUpdatedMs: updatedMs,
+            items: [],
+          };
+          groupMap.set(rawKey, g);
+        } else if (updatedMs > g.maxUpdatedMs) {
+          g.maxUpdatedMs = updatedMs;
+        }
+        g.items.push(s);
+      }
+
+      const groups = [...groupMap.values()].sort((a, b) => b.maxUpdatedMs - a.maxUpdatedMs);
+      if (!kw && !state.initializedTabs.has(state.tab)) {
+        state.initializedTabs.add(state.tab);
+        groups.forEach((g, idx) => {
+          if (idx >= 5) state.collapsedGroups.add(g.scopedKey);
+        });
+      }
+
+      state.visibleGroupKeys = groups.map((g) => g.scopedKey);
+      updateToggleGroupsBtn();
+
+      wrap.innerHTML = groups.map((g) => {
+        const isExpanded = Boolean(kw) || !state.collapsedGroups.has(g.scopedKey);
+        const rowsHtml = isExpanded ? g.items.map((s) => {
+          const selected = state.selected && state.selected.id === s.id && state.selected.source === (isCodex ? 'codex' : 'agy');
+          return `
+            <div class="card ${selected ? 'selected' : ''} ${!isCodex ? 'codex-mode' : ''}" data-id="${escapeHtml(s.id)}" data-group="${escapeHtml(g.scopedKey)}">
+              <div class="card-title">
+                <span class="text" title="${escapeHtml(s.title)}">${escapeHtml(s.title)}</span>
+                <span class="row-right">
+                  ${s.linked ? '<span class="linked-dot" title="已关联"></span>' : ''}
+                  <span class="row-time">${fmtTime(s.updatedAt)}</span>
+                </span>
+              </div>
+            </div>
+          `;
+        }).join('') : '';
+
         return `
-          <div class="card ${selected ? 'selected' : ''} ${!isCodex ? 'codex-mode' : ''}" data-id="${escapeHtml(s.id)}">
-            <div class="card-title">
-              <span class="text">${escapeHtml(s.title)}</span>
-              <span class="badge ${s.linked ? 'linked' : 'unlinked'}">${s.linked ? '✓ 已关联' : '○ 未同步'}</span>
+          <div class="folder-group">
+            <div class="folder-group-header ${isExpanded ? 'expanded' : ''}" data-group="${escapeHtml(g.scopedKey)}" title="${escapeHtml(g.fullPath)}">
+              ${CHEVRON_ICON}
+              ${FOLDER_ICON}
+              <span class="folder-name">${escapeHtml(g.name)}</span>
+              <span class="folder-count">${g.items.length}</span>
             </div>
-            <div class="card-meta">
-              <span class="cwd">📁 ${escapeHtml(s.cwd || '默认工作区')}</span>
-              <span>${fmtTime(s.updatedAt)}</span>
-            </div>
+            ${isExpanded ? `<div class="folder-group-items">${rowsHtml}</div>` : ''}
           </div>
         `;
       }).join('');
 
+      wrap.querySelectorAll('.folder-group-header').forEach((hdr) => {
+        hdr.addEventListener('click', () => {
+          const key = hdr.getAttribute('data-group');
+          if (!key) return;
+          if (state.collapsedGroups.has(key)) {
+            state.collapsedGroups.delete(key);
+          } else {
+            state.collapsedGroups.add(key);
+          }
+          renderList();
+        });
+      });
+
       wrap.querySelectorAll('.card').forEach((card) => {
         card.addEventListener('click', () => {
           const id = card.getAttribute('data-id');
+          const groupKey = card.getAttribute('data-group');
+          if (groupKey) state.collapsedGroups.delete(groupKey);
           const item = items.find((x) => x.id === id);
           if (item) selectItem(isCodex ? 'codex' : 'agy', item);
         });
@@ -488,8 +855,10 @@
       state.selected = { source, item, id: item.id };
       renderList();
 
+      $('detailEmpty').style.display = 'none';
       $('drawer').style.display = 'flex';
       $('drawerTitle').textContent = item.title;
+      $('drawerCwd').textContent = item.cwd || '默认工作区';
       $('drawerCount').textContent = '加载预览中...';
       $('previewBox').innerHTML = '<div class="empty" style="padding:12px;">正在读取对话记录...</div>';
 
@@ -497,6 +866,14 @@
         $('toAgyOptions').style.display = 'flex';
         $('toCodexOptions').style.display = 'none';
         $('agyCustomTitle').value = `⇄ [Codex] ${item.title}`;
+        const matched = matchAgyProject(item.cwd);
+        const agySel = $('agyProjectSelect');
+        if (agySel.options[0]) {
+          agySel.options[0].textContent = matched
+            ? `自动匹配：${matched.name} (${matched.path})`
+            : '自动匹配：未找到对应项目（将落入暂存会话）';
+        }
+        agySel.value = '';
       } else {
         $('toAgyOptions').style.display = 'none';
         $('toCodexOptions').style.display = 'flex';
@@ -506,15 +883,20 @@
       try {
         const preview = await callApi('/api/preview', { source, id: item.id, title: item.title });
         state.preview = preview;
+        $('drawerCwd').textContent = preview.cwd || item.cwd || '默认工作区';
         $('drawerCount').textContent = `共 ${preview.totalMessages} 条消息`;
-        if (!preview.messages.length) {
+        const recent = (preview.messages || [])
+          .slice(-24)
+          .map((m) => ({ ...m, cleanText: cleanPreviewText(m.text) }))
+          .filter((m) => m.cleanText);
+        if (!recent.length) {
           $('previewBox').innerHTML = '<div class="empty" style="padding:12px;">未提取到纯文本对话内容</div>';
           return;
         }
-        $('previewBox').innerHTML = preview.messages.slice(-8).map((m) => `
+        $('previewBox').innerHTML = recent.map((m) => `
           <div class="msg ${m.role === 'user' ? 'user' : 'assistant'}">
             <div class="msg-role">${m.role === 'user' ? '用户' : (source === 'codex' ? 'Codex' : 'Antigravity')}</div>
-            <div>${escapeHtml(m.text.slice(0, 420))}${m.text.length > 420 ? ' ...' : ''}</div>
+            <div>${escapeHtml(m.cleanText.slice(0, 1200))}${m.cleanText.length > 1200 ? ' ...' : ''}</div>
           </div>
         `).join('');
         $('previewBox').scrollTop = $('previewBox').scrollHeight;
@@ -547,8 +929,15 @@
           codexId: state.selected.id,
           customTitle: $('agyCustomTitle').value,
           model: $('agyModelSelect').value,
+          projectId: $('agyProjectSelect').value,
         });
-        showToast(`✅ 已导入到反重力！新会话「${res.title}」（${res.messageCount} 条消息）`);
+        const matchedOpt = res.projectId
+          ? (state.overview?.agyProjects || []).find((p) => p.id === res.projectId)
+          : null;
+        const destLabel = res.projectId
+          ? ` → 项目「${res.projectName || matchedOpt?.name || res.projectId.slice(0, 8)}」`
+          : ' → 暂存会话';
+        showToast(`已导入到反重力${destLabel}：新会话「${res.title}」（${res.messageCount} 条消息）`);
         await loadOverview();
       } catch (err) {
         showToast(`导入失败：${err.message}`, true);
@@ -581,9 +970,9 @@
           registerInSqlite: $('registerSqliteChk').checked,
         });
         if (res.sqliteRegistered) {
-          showToast(`✅ 已写入 Codex Rollout 并注册到侧栏！（重开/刷新 Codex 即可看到「${res.title}」）`);
+          showToast(`已写入 Codex Rollout 并注册到侧栏（重开/刷新 Codex 可查看「${res.title}」）`);
         } else {
-          showToast(`⚠️ Rollout 已生成，${res.sqliteWarning || '请刷新 Codex 查看'}`, true);
+          showToast(`Rollout 已生成，${res.sqliteWarning || '请刷新 Codex 查看'}`, true);
         }
         await loadOverview();
       } catch (err) {
@@ -613,8 +1002,21 @@
         state.selected = null;
         state.preview = null;
         $('drawer').style.display = 'none';
+        $('detailEmpty').style.display = 'flex';
         renderList();
       });
+    });
+
+    $('toggleGroupsBtn').addEventListener('click', () => {
+      const keys = state.visibleGroupKeys || [];
+      if (!keys.length) return;
+      const allCollapsed = keys.every((k) => state.collapsedGroups.has(k));
+      if (allCollapsed) {
+        for (const k of keys) state.collapsedGroups.delete(k);
+      } else {
+        for (const k of keys) state.collapsedGroups.add(k);
+      }
+      renderList();
     });
 
     $('searchInput').addEventListener('input', (e) => {

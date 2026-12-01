@@ -6,7 +6,9 @@ import {
   readCodexMessages,
 } from '../sidecars/codex_sync/lib/codex.mjs';
 import {
+  extractAgyProjects,
   listAgySessions,
+  matchAgyProjectByCwd,
   readAgyMessages,
 } from '../sidecars/codex_sync/lib/antigravity.mjs';
 import { buildHandoffPrompt } from '../sidecars/codex_sync/lib/sync-engine.mjs';
@@ -78,4 +80,24 @@ test('resolveDevToolsPortFile and buildSidebarInjectionScript produce valid outp
   assert.ok(script.includes('__agyCodexSyncSidebar'));
   // Ensure the generated script parses cleanly as valid JS
   assert.doesNotThrow(() => new Function(script));
+});
+
+test('extractAgyProjects and matchAgyProjectByCwd resolve exact and ancestor paths accurately', () => {
+  const sample = [
+    { id: 's1', projectId: 'outside-of-project', cwd: 'E:\\Safety_Asse', updatedAtMs: 100 },
+    { id: 's2', projectId: 'pid-safety', cwd: 'E:\\Safety_Asse', updatedAtMs: 200 },
+    { id: 's3', projectId: 'pid-safety', cwd: 'E:\\Safety_Asse\\20261120', updatedAtMs: 300 },
+    { id: 's4', projectId: 'pid-other', cwd: 'D:\\Other', updatedAtMs: 150 },
+  ];
+
+  const projects = extractAgyProjects(sample);
+  assert.equal(projects.length, 2);
+  assert.equal(projects[0].id, 'pid-safety');
+  assert.equal(projects[0].path, 'E:\\Safety_Asse');
+  assert.equal(projects[0].updatedAtMs, 300);
+
+  assert.equal(matchAgyProjectByCwd('E:\\Safety_Asse', projects)?.id, 'pid-safety');
+  assert.equal(matchAgyProjectByCwd('e:/safety_asse/', projects)?.id, 'pid-safety');
+  assert.equal(matchAgyProjectByCwd('E:\\Safety_Asse\\20261120', projects)?.id, 'pid-safety');
+  assert.equal(matchAgyProjectByCwd('E:\\Safety_Asse_Backup', projects), null);
 });

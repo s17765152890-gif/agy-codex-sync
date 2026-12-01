@@ -1,9 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import {
   AGY_BRAIN_DIR,
   AGY_SUMMARIES_DB,
   normalizeWinPath,
+  pathCompareKey,
   withSqliteSnapshot,
 } from './paths.mjs';
 
@@ -103,16 +104,18 @@ export async function listAgySessions({ includeArchived = false, limit = 150 } =
           if (!c?.id) continue;
           const dbRow = dbMap.get(c.id);
           const updatedAt = c.state?.lastModifiedTime || c.updatedAt || dbRow?.updatedAt || '';
-          const title = c.metadata?.title || c.state?.summary || dbRow?.title || '(无标题)';
+          const title = c.annotations?.title || c.metadata?.title || c.state?.summary || dbRow?.title || '(无标题)';
           const cwd =
             normalizeWinPath(c.metadata?.workspaceUris?.[0] || '') ||
             dbRow?.cwd ||
             '';
+          const rawProjectId = c.metadata?.projectId || c.projectId || '';
+          const projectId = rawProjectId && rawProjectId !== 'outside-of-project' ? rawProjectId : '';
           byId.set(c.id, {
             id: c.id,
             title: String(title).slice(0, 120),
             cwd,
-            projectId: c.projectId || '',
+            projectId,
             preview: dbRow?.preview || '',
             updatedAt,
             updatedAtMs: Date.parse(updatedAt) || dbRow?.updatedAtMs || 0,
@@ -231,4 +234,68 @@ export async function createAgyConversation({
     title: conv.metadata?.title || body.title,
     raw: conv,
   };
+}
+
+/**
+ * Extract distinct Antigravity projects from loaded conversation summaries.
+ */
+export function extractAgyProjects(sessions = []) {
+  const byId = new Map();
+  for (const s of sessions) {
+    const projectId = s?.projectId || '';
+    const cwd = normalizeWinPath(s?.cwd || '');
+    if (!projectId || projectId === 'outside-of-project' || !cwd) continue;
+
+    const updatedAtMs = Number(s.updatedAtMs) || 0;
+    const existing = byId.get(projectId);
+    if (!existing) {
+      byId.set(projectId, {
+        id: projectId,
+        path: cwd,
+        name: basename(cwd) || cwd,
+        updatedAtMs,
+      });
+      continue;
+    }
+
+    if (updatedAtMs > existing.updatedAtMs) {
+      existing.updatedAtMs = updatedAtMs;
+    }
+    if (cwd.length < existing.path.length) {
+      existing.path = cwd;
+      existing.name = basename(cwd) || cwd;
+    }
+  }
+
+  return [...byId.values()].sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
+}
+
+export async function listAgyProjects({ limit = 500 } = {}) {
+  const sessions = await listAgySessions({ includeArchived: true, limit });
+  return extractAgyProjects(sessions);
+}
+
+/**
+ * Match a working directory against known Antigravity projects (exact or ancestor match).
+ */
+export function matchAgyProjectByCwd(targetCwd, agyProjects = []) {
+  const key = pathCompareKey(targetCwd);
+  if (!key) return null;
+
+  let bestMatch = null;
+  let bestKeyLen = -1;
+
+  for (const p of agyProjects) {
+    const pKey = pathCompareKey(p?.path || '');
+    if (!pKey) continue;
+    if (pKey === key) {
+      return { id: p.id, path: p.path, name: p.name };
+    }
+    if (key.startsWith(pKey + '\\') && pKey.length > bestKeyLen) {
+      bestKeyLen = pKey.length;
+      bestMatch = { id: p.id, path: p.path, name: p.name };
+    }
+  }
+
+  return bestMatch;
 }

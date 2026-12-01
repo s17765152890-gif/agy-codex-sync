@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DATA_DIR, PAIRS_FILE } from './paths.mjs';
 import { createCodexSession, readCodexMessages } from './codex.mjs';
-import { createAgyConversation, readAgyMessages } from './antigravity.mjs';
+import { createAgyConversation, listAgyProjects, matchAgyProjectByCwd, readAgyMessages } from './antigravity.mjs';
 
 export function readPairsStore() {
   if (!existsSync(PAIRS_FILE)) return { pairs: [] };
@@ -105,8 +105,12 @@ export function buildHandoffPrompt({
 
   let joined = formatted.join('\n\n');
   if (joined.length > maxChars) {
-    // Keep first user turn + condensed middle user prompts + tail within budget
-    const firstTurn = formatted[0] || '';
+    // Keep bounded first user turn + condensed middle user prompts + tail within budget
+    const rawFirst = formatted[0] || '';
+    const firstBudget = Math.max(400, Math.floor(maxChars * 0.25));
+    const firstTurn = rawFirst.length > firstBudget
+      ? `${rawFirst.slice(0, firstBudget)}\n... [首条消息已截断，完整内容见原始记录路径]`
+      : rawFirst;
     const tailBudget = Math.floor(maxChars * 0.72);
     const tailParts = [];
     let used = 0;
@@ -131,6 +135,9 @@ export function buildHandoffPrompt({
       : '';
 
     joined = [firstTurn, middleBlock, ...tailParts].filter(Boolean).join('\n\n');
+    if (joined.length > maxChars) {
+      joined = `${joined.slice(0, Math.max(0, maxChars - 24))}\n... [已按预算截断]`;
+    }
   }
 
   return `${lines.join('\n')}\n\n${joined}`;
@@ -141,11 +148,33 @@ export async function importCodexToAgy({
   customTitle = '',
   model = 'flash',
   projectId = '',
+  autoMatchProject = true,
   maxChars = 28000,
 }) {
   const codexData = readCodexMessages(codexId);
   if (!codexData.messages.length) {
     throw new Error('该 Codex 会话中没有可提取的对话消息。');
+  }
+
+  let resolvedProjectId = '';
+  let matchedProject = null;
+  const requestedProjectId = String(projectId || '').trim();
+  if (requestedProjectId === '__scratch__') {
+    resolvedProjectId = '';
+  } else if (requestedProjectId) {
+    resolvedProjectId = requestedProjectId;
+    try {
+      const agyProjects = await listAgyProjects();
+      matchedProject = agyProjects.find((p) => p.id === requestedProjectId) || null;
+    } catch {
+      // Best-effort project name lookup
+    }
+  } else if (autoMatchProject && codexData.cwd) {
+    const agyProjects = await listAgyProjects();
+    matchedProject = matchAgyProjectByCwd(codexData.cwd, agyProjects);
+    if (matchedProject?.id) {
+      resolvedProjectId = matchedProject.id;
+    }
   }
 
   const baseTitle = customTitle.trim() || `⇄ [Codex] ${codexData.messages[0].text.split(/\r?\n/)[0].slice(0, 60)}`;
@@ -164,7 +193,7 @@ export async function importCodexToAgy({
     title: baseTitle,
     prompt,
     model,
-    projectId,
+    projectId: resolvedProjectId,
     tags: ['codex-sync'],
   });
 
@@ -185,6 +214,9 @@ export async function importCodexToAgy({
     codexId,
     conversationId: created.conversationId,
     title: created.title,
+    projectId: resolvedProjectId,
+    projectName: matchedProject?.name || '',
+    projectPath: matchedProject?.path || '',
     messageCount: codexData.messages.length,
     promptPreview: prompt.slice(0, 400),
   };
