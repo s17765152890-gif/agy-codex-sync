@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DATA_DIR, PAIRS_FILE } from './paths.mjs';
 import { createCodexSession, readCodexMessages } from './codex.mjs';
+import { createClaudeSession, readClaudeMessages } from './claude.mjs';
 import { createAgyConversation, listAgyProjects, matchAgyProjectByCwd, readAgyMessages } from './antigravity.mjs';
 
 export function readPairsStore() {
@@ -37,23 +38,32 @@ export function writePairsStore(store) {
   }
 }
 
-export function upsertPair({ agyId, codexId, agyCount, codexCount, title, cwd }) {
+export function upsertPair({ agyId, codexId = '', claudeId = '', provider = '', agyCount, codexCount, claudeCount, title, cwd }) {
   const store = readPairsStore();
   const now = new Date().toISOString();
-  const existing = store.pairs.find((p) => p.agyId === agyId && p.codexId === codexId);
+  const resolvedProvider = provider || (claudeId ? 'claude' : 'codex');
+  const existing = store.pairs.find((p) => {
+    if (resolvedProvider === 'claude') return p.agyId === agyId && p.claudeId === claudeId;
+    return p.agyId === agyId && p.codexId === codexId;
+  });
   if (existing) {
     if (typeof agyCount === 'number') existing.agyCount = agyCount;
     if (typeof codexCount === 'number') existing.codexCount = codexCount;
+    if (typeof claudeCount === 'number') existing.claudeCount = claudeCount;
     if (title) existing.title = title;
     if (cwd) existing.cwd = cwd;
+    existing.provider = resolvedProvider;
     existing.lastSyncedAt = now;
   } else {
     store.pairs.push({
       id: randomUUID(),
+      provider: resolvedProvider,
       agyId,
-      codexId,
+      codexId: codexId || '',
+      claudeId: claudeId || '',
       agyCount: agyCount ?? 0,
       codexCount: codexCount ?? 0,
+      claudeCount: claudeCount ?? 0,
       title: title || '',
       cwd: cwd || '',
       createdAt: now,
@@ -278,6 +288,143 @@ export function importAgyToCodex({
     messageCount: agyData.messages.length,
     sqliteRegistered: created.sqliteRegistered,
     sqliteWarning: created.sqliteWarning,
+    handoffText,
+  };
+}
+
+
+export async function importClaudeToAgy({
+  claudeId,
+  customTitle = '',
+  model = 'flash',
+  projectId = '',
+  autoMatchProject = true,
+  maxChars = 28000,
+}) {
+  const claudeData = await readClaudeMessages(claudeId);
+  if (!claudeData.messages.length) {
+    throw new Error('该 Claude Code 会话中没有可提取的对话消息。');
+  }
+
+  let resolvedProjectId = '';
+  let matchedProject = null;
+  const requestedProjectId = String(projectId || '').trim();
+  if (requestedProjectId === '__scratch__') {
+    resolvedProjectId = '';
+  } else if (requestedProjectId) {
+    resolvedProjectId = requestedProjectId;
+    try {
+      const agyProjects = await listAgyProjects();
+      matchedProject = agyProjects.find((p) => p.id === requestedProjectId) || null;
+    } catch {
+      // Best-effort project name lookup
+    }
+  } else if (autoMatchProject && claudeData.cwd) {
+    const agyProjects = await listAgyProjects();
+    matchedProject = matchAgyProjectByCwd(claudeData.cwd, agyProjects);
+    if (matchedProject?.id) {
+      resolvedProjectId = matchedProject.id;
+    }
+  }
+
+  const baseTitle = customTitle.trim() || `⇄ [Claude] ${claudeData.title || claudeData.messages[0].text.split(/\r?\n/)[0].slice(0, 60)}`;
+  const prompt = buildHandoffPrompt({
+    sourceLabel: 'Claude Code',
+    targetLabel: 'Antigravity',
+    title: baseTitle,
+    cwd: claudeData.cwd,
+    sourcePath: claudeData.filePath,
+    messages: claudeData.messages,
+    fromIndex: 0,
+    maxChars,
+  });
+
+  const created = await createAgyConversation({
+    title: baseTitle,
+    prompt,
+    model,
+    projectId: resolvedProjectId,
+    tags: ['claude-sync'],
+  });
+
+  if (created.conversationId) {
+    upsertPair({
+      provider: 'claude',
+      agyId: created.conversationId,
+      claudeId,
+      agyCount: 1,
+      claudeCount: claudeData.messages.length,
+      title: baseTitle,
+      cwd: claudeData.cwd,
+    });
+  }
+
+  return {
+    ok: true,
+    direction: 'claude-to-agy',
+    claudeId,
+    conversationId: created.conversationId,
+    title: created.title,
+    projectId: resolvedProjectId,
+    projectName: matchedProject?.name || '',
+    projectPath: matchedProject?.path || '',
+    messageCount: claudeData.messages.length,
+    promptPreview: prompt.slice(0, 400),
+  };
+}
+
+export function importAgyToClaude({
+  agyId,
+  customTitle = '',
+  targetCwd = '',
+  targetProjectSlug = '',
+}) {
+  const agyData = readAgyMessages(agyId);
+  if (!agyData.messages.length) {
+    throw new Error('该反重力会话中没有可提取的对话消息。');
+  }
+
+  const title = customTitle.trim() || `⇄ [反重力] ${agyData.title}`;
+  const cwd = targetCwd.trim() || agyData.cwd || process.cwd();
+
+  const created = createClaudeSession({
+    title,
+    cwd,
+    messages: agyData.messages,
+    projectSlug: targetProjectSlug,
+  });
+
+  upsertPair({
+    provider: 'claude',
+    agyId,
+    claudeId: created.sessionId,
+    agyCount: agyData.messages.length,
+    claudeCount: agyData.messages.length,
+    title: created.title,
+    cwd: created.cwd,
+  });
+
+  const handoffText = buildHandoffPrompt({
+    sourceLabel: 'Antigravity',
+    targetLabel: 'Claude Code',
+    title: created.title,
+    cwd: created.cwd,
+    sourcePath: agyData.transcriptPath,
+    messages: agyData.messages,
+    fromIndex: 0,
+    maxChars: 24000,
+  });
+
+  return {
+    ok: true,
+    direction: 'agy-to-claude',
+    agyId,
+    sessionId: created.sessionId,
+    title: created.title,
+    cwd: created.cwd,
+    projectSlug: created.projectSlug,
+    filePath: created.filePath,
+    messageCount: agyData.messages.length,
     handoffText,
   };
 }

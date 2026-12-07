@@ -11,6 +11,11 @@ import {
   readCodexMessages,
 } from './lib/codex.mjs';
 import {
+  listClaudeProjects,
+  listClaudeSessions,
+  readClaudeMessages,
+} from './lib/claude.mjs';
+import {
   extractAgyProjects,
   hasConversationService,
   listAgySessions,
@@ -19,7 +24,9 @@ import {
 } from './lib/antigravity.mjs';
 import {
   buildHandoffPrompt,
+  importAgyToClaude,
   importAgyToCodex,
+  importClaudeToAgy,
   importCodexToAgy,
   readPairsStore,
   unlinkPair,
@@ -48,17 +55,20 @@ app.page('/', () => {
 
 app.api('/api/overview', async (data = {}) => {
   const includeArchived = Boolean(data.includeArchived);
-  const [allAgySessions, codexSessions, codexProjects] = await Promise.all([
+  const [allAgySessions, codexSessions, codexProjects, claudeSessions] = await Promise.all([
     listAgySessions({ includeArchived: true, limit: 500 }),
     Promise.resolve(listCodexSessions({ includeArchived, limit: 150 })),
     Promise.resolve(listCodexProjects()),
+    Promise.resolve(listClaudeSessions({ limit: 150 })),
   ]);
+  const claudeProjects = listClaudeProjects(claudeSessions);
   const agyProjects = extractAgyProjects(allAgySessions);
   const agySessions = (includeArchived ? allAgySessions : allAgySessions.filter((s) => !s.archived)).slice(0, 150);
   const { pairs } = readPairsStore();
 
   const agyLinked = new Set(pairs.map((p) => p.agyId));
-  const codexLinked = new Set(pairs.map((p) => p.codexId));
+  const codexLinked = new Set(pairs.filter((p) => p.codexId).map((p) => p.codexId));
+  const claudeLinked = new Set(pairs.filter((p) => p.claudeId).map((p) => p.claudeId));
 
   return {
     ok: true,
@@ -67,9 +77,11 @@ app.api('/api/overview', async (data = {}) => {
     typography: readPowertoolsTypography(),
     agyProjects,
     codexProjects,
+    claudeProjects,
     pairs,
     agySessions: agySessions.map((s) => ({ ...s, linked: agyLinked.has(s.id) })),
     codexSessions: codexSessions.map((s) => ({ ...s, linked: codexLinked.has(s.id) })),
+    claudeSessions: claudeSessions.map((s) => ({ ...s, linked: claudeLinked.has(s.id) })),
   };
 });
 
@@ -103,12 +115,38 @@ app.api('/api/preview', async (data = {}) => {
     };
   }
 
+  if (source === 'claude') {
+    const res = await readClaudeMessages(id);
+    const previewMsgs = res.messages.slice(-24);
+    const handoffText = buildHandoffPrompt({
+      sourceLabel: 'Claude Code',
+      targetLabel: 'Antigravity',
+      title: data.title || res.title || `Claude 会话 ${id.slice(0, 8)}`,
+      cwd: res.cwd,
+      sourcePath: res.filePath,
+      messages: res.messages,
+      fromIndex: 0,
+      maxChars: 24000,
+    });
+    return {
+      ok: true,
+      source: 'claude',
+      id,
+      cwd: res.cwd,
+      filePath: res.filePath,
+      totalMessages: res.messages.length,
+      messages: previewMsgs,
+      handoffText,
+    };
+  }
+
   if (source === 'agy') {
     const res = readAgyMessages(id);
     const previewMsgs = res.messages.slice(-24);
+    const targetLabel = data.target === 'claude' ? 'Claude Code' : 'Codex';
     const handoffText = buildHandoffPrompt({
       sourceLabel: 'Antigravity',
-      targetLabel: 'Codex',
+      targetLabel,
       title: data.title || res.title,
       cwd: res.cwd,
       sourcePath: res.transcriptPath,
@@ -132,7 +170,19 @@ app.api('/api/preview', async (data = {}) => {
 });
 
 app.api('/api/import-to-agy', async (data = {}) => {
-  const codexId = String(data.codexId || '').trim();
+  const source = String(data.source || (data.claudeId ? 'claude' : 'codex')).trim();
+  if (source === 'claude') {
+    const claudeId = String(data.claudeId || data.id || '').trim();
+    if (!claudeId) throw new Error('请选择要导入的 Claude Code 会话');
+    return importClaudeToAgy({
+      claudeId,
+      customTitle: String(data.customTitle || ''),
+      model: String(data.model || 'flash'),
+      projectId: String(data.projectId || ''),
+      autoMatchProject: data.autoMatchProject !== false,
+    });
+  }
+  const codexId = String(data.codexId || data.id || '').trim();
   if (!codexId) throw new Error('请选择要导入的 Codex 会话');
   return importCodexToAgy({
     codexId,
@@ -152,6 +202,17 @@ app.api('/api/import-to-codex', async (data = {}) => {
     targetCwd: String(data.targetCwd || ''),
     targetProjectId: String(data.targetProjectId || ''),
     registerInSqlite: data.registerInSqlite !== false,
+  });
+});
+
+app.api('/api/import-to-claude', async (data = {}) => {
+  const agyId = String(data.agyId || '').trim();
+  if (!agyId) throw new Error('请选择要导入的反重力会话');
+  return importAgyToClaude({
+    agyId,
+    customTitle: String(data.customTitle || ''),
+    targetCwd: String(data.targetCwd || ''),
+    targetProjectSlug: String(data.targetProjectSlug || ''),
   });
 });
 

@@ -80,6 +80,30 @@
       color: var(--text-secondary);
       border: 1px solid var(--border);
     }
+    .provider-switch {
+      display: inline-flex;
+      background: #0b0b0d;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .provider-btn {
+      background: transparent;
+      color: var(--text-secondary);
+      border: none;
+      border-radius: 4px;
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.12s, color 0.12s;
+    }
+    .provider-btn:hover { color: var(--text); }
+    .provider-btn.active {
+      background: #27272a;
+      color: #fafafa;
+    }
     .tabs {
       background: #0b0b0d;
       border: 1px solid var(--border);
@@ -497,15 +521,19 @@
   <div class="header">
     <div class="header-top">
       <div class="brand">
-        <span>反重力 ⇄ Codex</span>
+        <span>反重力 ⇄</span>
+        <div class="provider-switch" id="providerSwitch">
+          <button class="provider-btn active" data-provider="codex">Codex</button>
+          <button class="provider-btn" data-provider="claude">Claude</button>
+        </div>
         <span class="pill" id="statsPill">加载中...</span>
       </div>
       <button class="btn" id="refreshBtn">刷新列表</button>
     </div>
 
     <div class="tabs">
-      <button class="tab-btn active to-agy" data-tab="codex-to-agy">Codex ➔ 导入反重力</button>
-      <button class="tab-btn to-codex" data-tab="agy-to-codex">反重力 ➔ 导入 Codex</button>
+      <button class="tab-btn active to-agy" id="tabToAgy" data-tab="ext-to-agy">Codex ➔ 导入反重力</button>
+      <button class="tab-btn to-codex" id="tabFromAgy" data-tab="agy-to-ext">反重力 ➔ 导入 Codex</button>
       <button class="tab-btn pairs" data-tab="pairs">已关联</button>
     </div>
 
@@ -565,7 +593,7 @@
               </select>
             </div>
             <div class="form-row" style="justify-content:space-between;">
-              <label class="checkbox-label">
+              <label class="checkbox-label" id="registerSqliteRow">
                 <input type="checkbox" id="registerSqliteChk" checked />
                 自动写入 Codex 侧栏索引（若 Codex 锁库将安全跳过）
               </label>
@@ -584,7 +612,8 @@
 
   <script>
     const state = {
-      tab: 'codex-to-agy',
+      provider: 'codex',
+      tab: 'ext-to-agy',
       search: '',
       overview: null,
       selected: null,
@@ -594,6 +623,35 @@
       initializedTabs: new Set(),
       visibleGroupKeys: [],
     };
+
+    function providerLabel(p = state.provider) {
+      return p === 'claude' ? 'Claude' : 'Codex';
+    }
+
+    function updateProviderUI() {
+      const label = providerLabel();
+      $('tabToAgy').textContent = `${label} ➔ 导入反重力`;
+      $('tabFromAgy').textContent = `反重力 ➔ 导入 ${label}`;
+      $('codexCustomTitle').placeholder = `新 ${label} 对话标题（留空自动生成）`;
+      $('doImportToCodexBtn').textContent = `一键导入到 ${label}`;
+      $('registerSqliteRow').style.display = state.provider === 'codex' ? 'flex' : 'none';
+      populateTargetProjectSelect();
+    }
+
+    function populateTargetProjectSelect() {
+      const sel = $('codexProjectSelect');
+      if (!sel) return;
+      sel.innerHTML = '<option value="">自动匹配原工作目录</option>';
+      const list = state.provider === 'claude'
+        ? (state.overview?.claudeProjects || [])
+        : (state.overview?.codexProjects || []);
+      for (const p of list) {
+        const opt = document.createElement('option');
+        opt.value = JSON.stringify({ id: p.id, path: p.path });
+        opt.textContent = `${p.name} (${p.path || '无路径'})`;
+        sel.appendChild(opt);
+      }
+    }
 
     const $ = (id) => document.getElementById(id);
 
@@ -686,10 +744,11 @@
         const data = await callApi('/api/overview');
         state.overview = data;
         applyTypography(data.typography);
-        $('statsPill').textContent = `反重力 ${data.agySessions.length} · Codex ${data.codexSessions.length}`;
+        const claudeCount = (data.claudeSessions || []).length;
+        $('statsPill').textContent = `反重力 ${data.agySessions.length} · Codex ${data.codexSessions.length} · Claude ${claudeCount}`;
 
         const agySel = $('agyProjectSelect');
-        agySel.innerHTML = '<option value="">自动匹配 Codex 原工作目录</option><option value="__scratch__">暂存会话（不绑定项目）</option>';
+        agySel.innerHTML = '<option value="">自动匹配原工作目录</option><option value="__scratch__">暂存会话（不绑定项目）</option>';
         for (const p of data.agyProjects || []) {
           const opt = document.createElement('option');
           opt.value = p.id;
@@ -697,14 +756,7 @@
           agySel.appendChild(opt);
         }
 
-        const sel = $('codexProjectSelect');
-        sel.innerHTML = '<option value="">自动匹配原工作目录</option>';
-        for (const p of data.codexProjects || []) {
-          const opt = document.createElement('option');
-          opt.value = JSON.stringify({ id: p.id, path: p.path });
-          opt.textContent = `${p.name} (${p.path || '无路径'})`;
-          sel.appendChild(opt);
-        }
+        updateProviderUI();
         renderList();
       } catch (err) {
         $('listWrap').innerHTML = `<div class="empty">加载失败：${escapeHtml(err.message)}</div>`;
@@ -771,25 +823,30 @@
             </div>
             <div class="card-meta" style="margin-top:4px;">
               <span>AGY: ${escapeHtml((p.agyId || '').slice(0, 8))}</span>
-              <span>Codex: ${escapeHtml((p.codexId || '').slice(0, 8))}</span>
+              <span>${p.provider === 'claude' || p.claudeId ? `Claude: ${escapeHtml((p.claudeId || '').slice(0, 8))}` : `Codex: ${escapeHtml((p.codexId || '').slice(0, 8))}`}</span>
             </div>
           </div>
         `).join('');
         return;
       }
 
-      const isCodex = state.tab === 'codex-to-agy';
-      const items = (isCodex ? state.overview.codexSessions : state.overview.agySessions).filter((s) =>
+      const isExt = state.tab === 'ext-to-agy';
+      const sourceKind = isExt ? state.provider : 'agy';
+      const rawList = isExt
+        ? (state.provider === 'claude' ? (state.overview.claudeSessions || []) : (state.overview.codexSessions || []))
+        : (state.overview.agySessions || []);
+      const items = rawList.filter((s) =>
         !kw || (s.title || '').toLowerCase().includes(kw) || (s.cwd || '').toLowerCase().includes(kw)
       );
 
       if (!items.length) {
         state.visibleGroupKeys = [];
         updateToggleGroupsBtn();
-        wrap.innerHTML = `<div class="empty">没有找到匹配的 ${isCodex ? 'Codex' : '反重力'} 对话</div>`;
+        wrap.innerHTML = `<div class="empty">没有找到匹配的 ${isExt ? providerLabel() : '反重力'} 对话</div>`;
         return;
       }
 
+      const tabScopeKey = `${state.provider}:${state.tab}`;
       const groupMap = new Map();
       for (const s of items) {
         const fullPath = s.cwd || '';
@@ -798,7 +855,7 @@
         let g = groupMap.get(rawKey);
         if (!g) {
           g = {
-            scopedKey: `${state.tab}::${rawKey}`,
+            scopedKey: `${tabScopeKey}::${rawKey}`,
             fullPath: fullPath || '默认工作区',
             name: getFolderName(fullPath),
             maxUpdatedMs: updatedMs,
@@ -812,8 +869,8 @@
       }
 
       const groups = [...groupMap.values()].sort((a, b) => b.maxUpdatedMs - a.maxUpdatedMs);
-      if (!kw && !state.initializedTabs.has(state.tab)) {
-        state.initializedTabs.add(state.tab);
+      if (!kw && !state.initializedTabs.has(tabScopeKey)) {
+        state.initializedTabs.add(tabScopeKey);
         groups.forEach((g, idx) => {
           if (idx >= 5) state.collapsedGroups.add(g.scopedKey);
         });
@@ -825,9 +882,9 @@
       wrap.innerHTML = groups.map((g) => {
         const isExpanded = Boolean(kw) || !state.collapsedGroups.has(g.scopedKey);
         const rowsHtml = isExpanded ? g.items.map((s) => {
-          const selected = state.selected && state.selected.id === s.id && state.selected.source === (isCodex ? 'codex' : 'agy');
+          const selected = state.selected && state.selected.id === s.id && state.selected.source === sourceKind;
           return `
-            <div class="card ${selected ? 'selected' : ''} ${!isCodex ? 'codex-mode' : ''}" data-id="${escapeHtml(s.id)}" data-group="${escapeHtml(g.scopedKey)}">
+            <div class="card ${selected ? 'selected' : ''} ${!isExt ? 'codex-mode' : ''}" data-id="${escapeHtml(s.id)}" data-group="${escapeHtml(g.scopedKey)}">
               <div class="card-title">
                 <span class="text" title="${escapeHtml(s.title)}">${escapeHtml(s.title)}</span>
                 <span class="row-right">
@@ -871,7 +928,7 @@
           const groupKey = card.getAttribute('data-group');
           if (groupKey) state.collapsedGroups.delete(groupKey);
           const item = items.find((x) => x.id === id);
-          if (item) selectItem(isCodex ? 'codex' : 'agy', item);
+          if (item) selectItem(sourceKind, item);
         });
       });
     }
@@ -887,10 +944,11 @@
       $('drawerCount').textContent = '加载预览中...';
       $('previewBox').innerHTML = '<div class="empty" style="padding:12px;">正在读取对话记录...</div>';
 
-      if (source === 'codex') {
+      if (source === 'codex' || source === 'claude') {
+        const tag = source === 'claude' ? 'Claude' : 'Codex';
         $('toAgyOptions').style.display = 'flex';
         $('toCodexOptions').style.display = 'none';
-        $('agyCustomTitle').value = `⇄ [Codex] ${item.title}`;
+        $('agyCustomTitle').value = `⇄ [${tag}] ${item.title}`;
         const matched = matchAgyProject(item.cwd);
         const agySel = $('agyProjectSelect');
         if (agySel.options[0]) {
@@ -903,10 +961,11 @@
         $('toAgyOptions').style.display = 'none';
         $('toCodexOptions').style.display = 'flex';
         $('codexCustomTitle').value = `⇄ [反重力] ${item.title}`;
+        updateProviderUI();
       }
 
       try {
-        const preview = await callApi('/api/preview', { source, id: item.id, title: item.title });
+        const preview = await callApi('/api/preview', { source, id: item.id, title: item.title, target: state.provider });
         state.preview = preview;
         $('drawerCwd').textContent = preview.cwd || item.cwd || '默认工作区';
         $('drawerCount').textContent = `共 ${preview.totalMessages} 条消息`;
@@ -918,9 +977,10 @@
           $('previewBox').innerHTML = '<div class="empty" style="padding:12px;">未提取到纯文本对话内容</div>';
           return;
         }
+        const assistantLabel = source === 'claude' ? 'Claude' : (source === 'codex' ? 'Codex' : 'Antigravity');
         $('previewBox').innerHTML = recent.map((m) => `
           <div class="msg ${m.role === 'user' ? 'user' : 'assistant'}">
-            <div class="msg-role">${m.role === 'user' ? '用户' : (source === 'codex' ? 'Codex' : 'Antigravity')}</div>
+            <div class="msg-role">${m.role === 'user' ? '用户' : assistantLabel}</div>
             <div>${escapeHtml(m.cleanText.slice(0, 1200))}${m.cleanText.length > 1200 ? ' ...' : ''}</div>
           </div>
         `).join('');
@@ -945,17 +1005,21 @@
     }
 
     async function handleImportToAgy() {
-      if (!state.selected || state.selected.source !== 'codex' || state.busy) return;
+      if (!state.selected || (state.selected.source !== 'codex' && state.selected.source !== 'claude') || state.busy) return;
       state.busy = true;
       $('doImportToAgyBtn').disabled = true;
       $('doImportToAgyBtn').textContent = '导入中...';
       try {
-        const res = await callApi('/api/import-to-agy', {
-          codexId: state.selected.id,
+        const payload = {
+          source: state.selected.source,
           customTitle: $('agyCustomTitle').value,
           model: $('agyModelSelect').value,
           projectId: $('agyProjectSelect').value,
-        });
+        };
+        if (state.selected.source === 'claude') payload.claudeId = state.selected.id;
+        else payload.codexId = state.selected.id;
+
+        const res = await callApi('/api/import-to-agy', payload);
         const matchedOpt = res.projectId
           ? (state.overview?.agyProjects || []).find((p) => p.id === res.projectId)
           : null;
@@ -976,6 +1040,8 @@
     async function handleImportToCodex() {
       if (!state.selected || state.selected.source !== 'agy' || state.busy) return;
       state.busy = true;
+      const targetProvider = state.provider;
+      const targetLabel = providerLabel(targetProvider);
       $('doImportToCodexBtn').disabled = true;
       $('doImportToCodexBtn').textContent = '导入中...';
       try {
@@ -987,17 +1053,27 @@
           targetProjectId = parsed.id || '';
           targetCwd = parsed.path || '';
         }
-        const res = await callApi('/api/import-to-codex', {
-          agyId: state.selected.id,
-          customTitle: $('codexCustomTitle').value,
-          targetProjectId,
-          targetCwd,
-          registerInSqlite: $('registerSqliteChk').checked,
-        });
-        if (res.sqliteRegistered) {
-          showToast(`已写入 Codex Rollout 并注册到侧栏（重开/刷新 Codex 可查看「${res.title}」）`);
+        if (targetProvider === 'claude') {
+          const res = await callApi('/api/import-to-claude', {
+            agyId: state.selected.id,
+            customTitle: $('codexCustomTitle').value,
+            targetProjectSlug: targetProjectId,
+            targetCwd,
+          });
+          showToast(`已写入 Claude Code 会话「${res.title}」（claude --resume ${res.sessionId.slice(0, 8)}）`);
         } else {
-          showToast(`Rollout 已生成，${res.sqliteWarning || '请刷新 Codex 查看'}`, true);
+          const res = await callApi('/api/import-to-codex', {
+            agyId: state.selected.id,
+            customTitle: $('codexCustomTitle').value,
+            targetProjectId,
+            targetCwd,
+            registerInSqlite: $('registerSqliteChk').checked,
+          });
+          if (res.sqliteRegistered) {
+            showToast(`已写入 Codex Rollout 并注册到侧栏（重开/刷新 Codex 可查看「${res.title}」）`);
+          } else {
+            showToast(`Rollout 已生成，${res.sqliteWarning || '请刷新 Codex 查看'}`, true);
+          }
         }
         await loadOverview();
       } catch (err) {
@@ -1005,7 +1081,7 @@
       } finally {
         state.busy = false;
         $('doImportToCodexBtn').disabled = false;
-        $('doImportToCodexBtn').textContent = '一键导入到 Codex';
+        $('doImportToCodexBtn').textContent = `一键导入到 ${targetLabel}`;
       }
     }
 
@@ -1018,6 +1094,22 @@
         showToast(err.message, true);
       }
     };
+
+    document.querySelectorAll('.provider-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const next = btn.getAttribute('data-provider');
+        if (!next || next === state.provider) return;
+        document.querySelectorAll('.provider-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.provider = next;
+        state.selected = null;
+        state.preview = null;
+        $('drawer').style.display = 'none';
+        $('detailEmpty').style.display = 'flex';
+        updateProviderUI();
+        renderList();
+      });
+    });
 
     document.querySelectorAll('.tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => {

@@ -10,6 +10,12 @@ import {
   readCodexMessages,
 } from '../sidecars/codex_sync/lib/codex.mjs';
 import {
+  encodeClaudeProjectSlug,
+  listClaudeProjects,
+  listClaudeSessions,
+  readClaudeMessages,
+} from '../sidecars/codex_sync/lib/claude.mjs';
+import {
   extractAgyProjects,
   listAgySessions,
   matchAgyProjectByCwd,
@@ -122,5 +128,21 @@ test('readPowertoolsTypography reads valid font settings and falls back safely',
     assert.deepEqual(readPowertoolsTypography(tmpFile), { fontFamily: '', fontWeight: 0 });
   } finally {
     try { unlinkSync(tmpFile); } catch {}
+  }
+});
+
+test('encodeClaudeProjectSlug and Claude Code session reader work on local ~/.claude data', async () => {
+  assert.equal(encodeClaudeProjectSlug('D:\\Desktop\\AI&IDE&语言'), 'D--Desktop-AI-IDE---');
+  const sessions = listClaudeSessions({ limit: 15 });
+  const projects = listClaudeProjects(sessions);
+  assert.ok(Array.isArray(sessions));
+  assert.ok(Array.isArray(projects));
+  if (sessions.length > 0) {
+    const first = sessions[0];
+    assert.ok(first.id);
+    assert.ok(first.title);
+    const detail = await readClaudeMessages(first.id);
+    assert.ok(Array.isArray(detail.messages));
+    assert.equal(detail.id, first.id);
   }
 });

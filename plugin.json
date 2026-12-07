@@ -1,8 +1,8 @@
 {
   "name": "agy-codex-sync",
   "displayName": "反重力 ⇄ Codex 同步 (Codex Sync)",
-  "version": "1.2.1",
-  "description": "Windows 原生适配的 Antigravity ⇄ Codex 双向会话同步插件（Fork 增强版）：支持左侧栏快捷按钮一键打开/收起官方右侧栏同步面板，可视化浏览两边历史对话、项目筛选、内容预览及双向导入。",
+  "version": "1.3.0",
+  "description": "Windows 原生适配的 Antigravity ⇄ Codex / Claude Code 双向会话同步插件（Fork 增强版）：支持左侧栏快捷按钮一键打开/收起官方右侧栏同步面板，可视化浏览三端历史对话、项目自动匹配与一键双向导入。",
   "author": {
     "name": "s17765152890-gif (based on Yalei888)",
     "url": "https://github.com/s17765152890-gif"

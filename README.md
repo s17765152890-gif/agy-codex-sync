@@ -27,6 +27,9 @@
 
 ## 核心特性 · Features
 
+- **Claude Code 双向同步（v1.3.0 新增）**
+  - 顶部一键切换 **Codex / Claude**，支持读取 `~/.claude/projects/**/*.jsonl`（流式解析，大文件零卡顿）与 `~/.claude/history.jsonl`。
+  - 支持 **Claude Code ➔ 一键导入反重力**（自动按目录匹配反重力项目）以及 **反重力 ➔ 一键导入 Claude Code**（写入标准 `uuid`/`parentUuid` 链 JSONL 并更新 `history.jsonl`，可直接 `claude --resume` 续聊）。
 - **左侧栏快捷入口（Fork 新增）**
   - 在 Antigravity 左侧栏「自定义」（或「Powertools」）下方自动注入 **「Codex 同步」** 快捷按钮。
   - 点击即可一键打开/切换/收起 **Antigravity 官方右侧栏**中的「反重力 ⇄ Codex 同步」面板，无需每次从 `+ → 插件` 菜单逐层点击。
