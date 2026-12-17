@@ -32,6 +32,16 @@ import {
   unlinkPair,
 } from './lib/sync-engine.mjs';
 import { startCdpSidebarInjector } from './lib/cdp-sidebar.mjs';
+import {
+  DUALBOOT_STAGING_DIR, cancelPending,
+  listDualbootBackups,
+  previewDualbootSession,
+  rollbackDualbootBackup,
+  saveDualbootConfig,
+  scanDualbootDiff,
+  spawnLocalFinalizeAndRelaunch,
+  syncDualbootConversations,
+} from './lib/dualboot.mjs';
 
 const execFileAsync = promisify(execFile);
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -223,6 +233,62 @@ app.api('/api/unlink', async (data = {}) => {
   return { ok: true, pairs: store.pairs };
 });
 
+function lastResult() {
+  try { return JSON.parse(readFileSync(join(DUALBOOT_STAGING_DIR,'last-result.json'),'utf8')); }
+  catch { return null; }
+}
+app.api('/api/dualboot/cancel', async (data={})=>{
+  if(data.confirmed!==true) throw Error('请确认取消');
+  return cancelPending();
+});
+
+app.api('/api/dualboot/scan', async () => {
+  const diff = scanDualbootDiff();
+  const hasPendingFinalize = existsSync(join(DUALBOOT_STAGING_DIR, 'pending-finalize.json'));
+  return {
+    ...diff,
+    hasPendingFinalize,
+    lastResult:lastResult(), backups: listDualbootBackups(),
+  };
+});
+
+app.api('/api/dualboot/config', async (data = {}) => {
+  if (existsSync(join(DUALBOOT_STAGING_DIR,'pending-finalize.json'))) throw Error('请先完成或取消待处理任务');
+  const config = saveDualbootConfig({peerGeminiDir:data.peerGeminiDir,driveMap:data.driveMap});
+  const diff = scanDualbootDiff(config);
+  const hasPendingFinalize = existsSync(join(DUALBOOT_STAGING_DIR, 'pending-finalize.json'));
+  return {
+    ...diff,
+    hasPendingFinalize,
+    lastResult:lastResult(), backups: listDualbootBackups(),
+  };
+});
+
+app.api('/api/dualboot/preview', async (data = {}) => {
+  const id = String(data.id || '').trim();
+  const side = data.side === 'local' ? 'local' : 'peer';
+  if (!id) throw new Error('缺少会话 ID');
+  return previewDualbootSession(id, side);
+});
+
+app.api('/api/dualboot/sync', async (data = {}) => {
+  const direction = data.direction;
+  const conversationIds = Array.isArray(data.conversationIds) ? data.conversationIds.map(String) : [];
+  const confirmWritePeer = data.confirmWritePeer === true && data.checked === true;
+  return syncDualbootConversations({ direction, conversationIds, confirmWritePeer, expected:data.expected });
+});
+
+app.api('/api/dualboot/finalize', async (data={}) => {
+  if(data.confirmed!==true) throw Error('请确认退出并合入');
+  return spawnLocalFinalizeAndRelaunch();
+});
+
+app.api('/api/dualboot/rollback', async (data = {}) => {
+  const backupId = String(data.backupId || '').trim();
+  if (!backupId) throw new Error('缺少 backupId');
+  return rollbackDualbootBackup(backupId,data.confirmed);
+});
+
 app.api('/api/reveal-file', async (data = {}) => {
   const target = resolve(String(data.path || ''));
   if (!target || !existsSync(target)) throw new Error('目标路径不存在');
@@ -233,6 +299,8 @@ app.api('/api/reveal-file', async (data = {}) => {
       windowsHide: true,
       timeout: 15000,
     });
+  } else if (process.platform === 'darwin') {
+    await execFileAsync('open', ['-R', target], { timeout: 10000 });
   }
   return { ok: true, path: target };
 });

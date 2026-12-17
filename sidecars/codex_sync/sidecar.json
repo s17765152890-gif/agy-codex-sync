@@ -4,19 +4,19 @@
     "server.mjs"
   ],
   "restart_policy": "always",
-  "display_name": "反重力 ⇄ Codex 同步",
-  "description": "Browse Antigravity and Codex conversations side-by-side and import sessions in either direction on Windows.",
+  "display_name": "agy&codex同步",
+  "description": "Sync conversations across Antigravity, Codex, Claude Code, and dual-boot Windows <-> macOS Antigravity installations.",
   "has_web_ui": true,
   "agent_permissions": {
     "allows_user_interactions": false
   },
   "ui_config": {
-    "display_name": "反重力 ⇄ Codex 同步",
+    "display_name": "agy&codex同步",
     "views": [
       {
         "path": "/",
         "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
-        "title": "反重力 ⇄ Codex 同步"
+        "title": "agy&codex同步"
       }
     ]
   }

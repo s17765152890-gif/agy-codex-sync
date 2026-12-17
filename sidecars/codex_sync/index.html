@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>反重力 ⇄ Codex 同步</title>
+  <title>agy&amp;codex同步</title>
   <style>
     :root {
       --bg: #0f0f11;
@@ -515,16 +515,72 @@
       color: var(--muted);
       padding: 30px 12px;
     }
+    .db-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: #0b0b0d;
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+    }
+    .db-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10.5px;
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+    .db-badge.peer_only { background: rgba(74, 222, 128, 0.14); color: #86efac; }
+    .db-badge.peer_ahead { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; }
+    .db-badge.local_only, .db-badge.local_ahead { background: rgba(192, 132, 252, 0.16); color: #d8b4fe; }
+    .db-badge.conflict { background: rgba(251, 146, 60, 0.18); color: #fdba74; }
+    .db-badge.synced { background: rgba(255, 255, 255, 0.06); color: var(--muted); }
+    .btn-warn {
+      background: rgba(251, 146, 60, 0.16);
+      color: #fed7aa;
+      border-color: rgba(251, 146, 60, 0.35);
+    }
+    .btn-warn:hover { background: rgba(251, 146, 60, 0.28); }
+    .btn-ok {
+      background: rgba(74, 222, 128, 0.16);
+      color: #bbf7d0;
+      border-color: rgba(74, 222, 128, 0.35);
+    }
+    .btn-ok:hover { background: rgba(74, 222, 128, 0.28); }
+    .cfg-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 4px 2px;
+    }
+    .cfg-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .cfg-label { font-size: 11px; color: var(--text-secondary); font-weight: 500; }
+    textarea.input { min-height: 82px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
   </style>
 </head>
 <body>
   <div class="header">
     <div class="header-top">
       <div class="brand">
-        <span>反重力 ⇄</span>
+        <span>agy&amp;codex同步</span>
         <div class="provider-switch" id="providerSwitch">
           <button class="provider-btn active" data-provider="codex">Codex</button>
           <button class="provider-btn" data-provider="claude">Claude</button>
+          <button class="provider-btn" data-provider="dualboot">双系统</button>
         </div>
         <span class="pill" id="statsPill">加载中...</span>
       </div>
@@ -540,6 +596,21 @@
     <div class="toolbar">
       <input class="input" id="searchInput" placeholder="搜索对话标题或项目路径..." />
       <button class="btn" id="toggleGroupsBtn" title="展开或折叠全部文件夹">全部展开</button>
+    </div>
+
+    <div class="db-bar" id="dualbootBar">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span id="dualbootSummary" style="color:var(--text-secondary);">正在扫描双系统...</span>
+        <label class="checkbox-label">
+          <input type="checkbox" id="dualShowSyncedChk" /> 显示已同步
+        </label>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <label id="batchCheck" style="display:none"><input type="checkbox" id="batchConfirmed">确认批量写回对端</label>
+        <button id="cancelPending" class="btn" style="display:none">取消待处理</button>
+        <button class="btn" id="dualBatchBtn">批量同步</button>
+        <button class="btn btn-ok" id="dualFinalizeBtn" style="display:none;">退出并执行待处理任务</button>
+      </div>
     </div>
   </div>
 
@@ -603,6 +674,18 @@
               </div>
             </div>
           </div>
+
+          <div id="dualbootOptions" style="display:none;flex-direction:column;gap:8px;">
+            <div id="dualDetailStatus" style="font-size:11.5px;color:var(--text-secondary);"></div>
+            <label class="checkbox-label" id="dualPushConfirmRow" style="display:none;color:#fed7aa;">
+              <input type="checkbox" id="dualPushConfirmChk" />
+              我已确认要写回对端系统（写入前将自动创建完整备份，绝不删除对端会话）
+            </label>
+            <div class="actions">
+              <button class="btn" id="dualSingleSyncBtn">同步此会话</button>
+              <button class="btn btn-ok" id="dualDrawerFinalizeBtn" style="display:none;">退出并执行待处理任务</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -616,6 +699,8 @@
       tab: 'ext-to-agy',
       search: '',
       overview: null,
+      dualboot: null,
+      dualShowSynced: false,
       selected: null,
       preview: null,
       busy: false,
@@ -624,18 +709,105 @@
       visibleGroupKeys: [],
     };
 
+    const DUAL_STATUS_META = {
+      protected: { label:'跨档或摘要异常 · 已保护',cls:'conflict' },
+      peer_only: { label: '对端独有', cls: 'peer_only' },
+      peer_ahead: { label: '对端领先', cls: 'peer_ahead' },
+      local_only: { label: '本机独有', cls: 'local_only' },
+      local_ahead: { label: '本机领先', cls: 'local_ahead' },
+      conflict: { label: '双端冲突', cls: 'conflict' },
+      synced: { label: '已同步', cls: 'synced' },
+    };
+
     function providerLabel(p = state.provider) {
+      if (p === 'dualboot') return '双系统';
       return p === 'claude' ? 'Claude' : 'Codex';
     }
 
     function updateProviderUI() {
+      const isDual = state.provider === 'dualboot';
+      $('dualbootBar').style.display = isDual && state.tab !== 'pairs' ? 'flex' : 'none';
+      if (isDual) {
+        const peerName = state.dualboot?.config?.peerPlatform === 'win32' ? 'Win' : '对端';
+        const localName = state.dualboot?.config?.localPlatform === 'darwin' ? 'Mac' : '本机';
+        $('tabToAgy').textContent = `${peerName} ➔ 拉取到 ${localName}`;
+        $('tabFromAgy').textContent = `${localName} ➔ 推回到 ${peerName}`;
+        document.querySelector('.tab-btn.pairs').textContent = '配置与备份';
+        updateDualbootBar();
+        return;
+      }
       const label = providerLabel();
       $('tabToAgy').textContent = `${label} ➔ 导入反重力`;
       $('tabFromAgy').textContent = `反重力 ➔ 导入 ${label}`;
+      document.querySelector('.tab-btn.pairs').textContent = '已关联';
       $('codexCustomTitle').placeholder = `新 ${label} 对话标题（留空自动生成）`;
       $('doImportToCodexBtn').textContent = `一键导入到 ${label}`;
       $('registerSqliteRow').style.display = state.provider === 'codex' ? 'flex' : 'none';
       populateTargetProjectSelect();
+    }
+
+    function updateDualbootBar() {
+      const db = state.dualboot;
+      const isPush = state.tab === 'agy-to-ext';
+      const batchBtn = $('dualBatchBtn');
+      const finBtn = $('dualFinalizeBtn');
+      $('cancelPending').style.display=db?.hasPendingFinalize?'':'none';
+      $('batchCheck').style.display=isPush && db?.peerAvailable?'':'none';
+      if(!isPush) $('batchConfirmed').checked=false;
+      finBtn.disabled=state.busy;
+      if (!db) {
+        $('dualbootSummary').textContent = '正在扫描双系统...';
+        finBtn.style.display = 'none';
+        return;
+      }
+      if (!db.peerAvailable) {
+        $('dualbootSummary').textContent = '未检测到对端数据盘，请到「配置与备份」指定路径';
+        batchBtn.style.display = 'none';
+        finBtn.style.display = 'none';
+        return;
+      }
+      const c = db.counts || {};
+      const pullable = (c.peer_only || 0) + (c.peer_ahead || 0);
+      const pushable = (c.local_only || 0) + (c.local_ahead || 0);
+      $('dualbootSummary').textContent = `可拉取 ${pullable} · 可推回 ${pushable} · 冲突 ${c.conflict || 0} · 已同步 ${c.synced || 0}`;
+      $('dualbootSummary').textContent+=' · 保护 '+(c.protected||0)+' · 仅 DB，未比较 PB（本机 / 对端）'+(db.legacyPb||[]).join(' / ')+(db.lastResult?' · 上次收尾 '+fmtTime(db.lastResult.time)+' '+db.lastResult.message:'');
+      batchBtn.style.display = state.tab==='pairs'?'none':'';
+      if (isPush) {
+        batchBtn.className = 'btn btn-warn';
+        batchBtn.textContent = `推回全部差异 (${pushable})`;
+        batchBtn.disabled = pushable === 0 || state.busy;
+      } else {
+        batchBtn.className = 'btn btn-ok';
+        batchBtn.textContent = `拉取全部差异 (${pullable})`;
+        batchBtn.disabled = pullable === 0 || state.busy;
+      }
+      finBtn.style.display = db.hasPendingFinalize ? '' : 'none';
+    }
+
+    async function loadDualboot() {
+      $('batchConfirmed').checked=false;
+      state.selected=null;
+      $('drawer').style.display='none';
+      $('detailEmpty').style.display='flex';
+      state.batchIds=[];
+      $('dualBatchBtn').disabled=true;
+      $('listWrap').innerHTML = '<div class="empty">正在扫描双系统 Antigravity 会话差异...</div>';
+      try {
+        const data = await callApi('/api/dualboot/scan');
+        state.dualboot = data;
+        const c = data.counts || {};
+        $('statsPill').textContent = data.peerAvailable
+          ? `双系统 · 拉取 ${(c.peer_only||0)+(c.peer_ahead||0)} · 推回 ${(c.local_only||0)+(c.local_ahead||0)} · 冲突 ${c.conflict||0}`
+          : '双系统 · 未挂载对端';
+        if(state.provider!=='dualboot') return;
+        updateProviderUI();
+        renderList();
+      } catch (err) {
+        if(state.provider!=='dualboot') return;
+        state.dualboot=null;
+        $('listWrap').innerHTML = `<div class="empty">双系统扫描失败：${escapeHtml(err.message)}</div>`;
+        showToast(err.message, true);
+      }
     }
 
     function populateTargetProjectSelect() {
@@ -687,7 +859,7 @@
       return String(str || '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
+        .replace(/>/g, '&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
     }
 
     function normalizePathKey(rawPath) {
@@ -794,6 +966,10 @@
 
     function renderList() {
       const wrap = $('listWrap');
+      if (state.provider === 'dualboot') {
+        renderDualbootList();
+        return;
+      }
       if (!state.overview) return;
       const kw = state.search.trim().toLowerCase();
       const isPairs = state.tab === 'pairs';
@@ -948,6 +1124,7 @@
         const tag = source === 'claude' ? 'Claude' : 'Codex';
         $('toAgyOptions').style.display = 'flex';
         $('toCodexOptions').style.display = 'none';
+        $('dualbootOptions').style.display = 'none';
         $('agyCustomTitle').value = `⇄ [${tag}] ${item.title}`;
         const matched = matchAgyProject(item.cwd);
         const agySel = $('agyProjectSelect');
@@ -960,6 +1137,7 @@
       } else {
         $('toAgyOptions').style.display = 'none';
         $('toCodexOptions').style.display = 'flex';
+        $('dualbootOptions').style.display = 'none';
         $('codexCustomTitle').value = `⇄ [反重力] ${item.title}`;
         updateProviderUI();
       }
@@ -1085,6 +1263,231 @@
       }
     }
 
+    function renderDualbootList() {
+      const wrap = $('listWrap');
+      const db = state.dualboot;
+      const isCfg = state.tab === 'pairs';
+      $('dualbootBar').style.display = isCfg ? 'none' : 'flex';
+      $('sidebarPane').classList.toggle('full-width', isCfg);
+      $('detailPane').style.display = isCfg ? 'none' : 'flex';
+      $('toggleGroupsBtn').style.display = 'none';
+      updateDualbootBar();
+
+      if (!db) {
+        wrap.innerHTML = '<div class="empty">正在读取双系统状态...</div>';
+        return;
+      }
+
+      if (isCfg) {
+        $('drawer').style.display = 'none';
+        const cfg = db.config || {};
+        const backups = db.backups || [];
+        wrap.innerHTML = `
+          <div class="cfg-panel">
+            <div class="cfg-card">
+              <div class="cfg-label">本机 Antigravity 目录（${escapeHtml(cfg.localPlatform || '')}）</div>
+              <input class="input" id="cfgLocalGemini" value="${escapeHtml(cfg.localGeminiDir || '')}" readonly style="opacity:0.75;" />
+              <div class="cfg-label">对端 .gemini 目录（${escapeHtml(cfg.peerPlatform || '')}，如 /Volumes/Windows/Users/用户名/.gemini）</div>
+              <input class="input" id="cfgPeerGemini" value="${escapeHtml(cfg.peerGeminiDir || '')}" placeholder="/Volumes/Windows/Users/.../.gemini" />
+              <div class="cfg-label">盘符 ⇄ 挂载点映射（JSON，用于映射已识别的 URI）</div>
+              <textarea class="input" id="cfgDriveMap">${escapeHtml(JSON.stringify(cfg.driveMap || {}, null, 2))}</textarea>
+              <div class="actions">
+                <button class="btn btn-primary-agy" id="saveDualCfgBtn">保存配置并重新扫描</button>
+              </div>
+            </div>
+            <div class="cfg-card">
+              <div class="cfg-label">双系统同步自动备份与回滚（最近 ${backups.length} 份）</div>
+              ${backups.length ? backups.map((b) => `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border:1px solid var(--border);border-radius:5px;background:var(--bg);">
+                  <div style="min-width:0;">
+                    <div style="font-size:12px;font-weight:500;">${escapeHtml(b.id)}</div>
+                    <div style="font-size:11px;color:var(--muted);">方向: ${b.direction === 'push' ? '推回对端' : '拉取本机'} · 文件数: ${b.count}</div>
+                  </div>
+                  <button class="btn btn-warn" style="padding:3px 8px;font-size:11px;" onclick="handleDualRollback('${escapeHtml(b.id)}')">回滚此快照</button>
+                </div>
+              `).join('') : '<div style="font-size:12px;color:var(--muted);">暂无双系统备份记录（每次执行同步前都会自动创建）。</div>'}
+            </div>
+          </div>
+        `;
+        $('saveDualCfgBtn')?.addEventListener('click', handleSaveDualConfig);
+        return;
+      }
+
+      if (!db.peerAvailable) {
+        wrap.innerHTML = '<div class="empty">未找到对端 Antigravity 目录。<br>请先确认 Windows NTFS 卷已挂载，或切到「配置与备份」填写路径。</div>';
+        return;
+      }
+
+      const kw = state.search.trim().toLowerCase();
+      const isPush = state.tab === 'agy-to-ext';
+      const items = (db.items || []).filter((it) => {
+        if (!state.dualShowSynced && it.status === 'synced') return false;
+        if (!state.dualShowSynced) {
+          if (isPush && (it.status === 'peer_only' || it.status === 'peer_ahead')) return false;
+          if (!isPush && (it.status === 'local_only' || it.status === 'local_ahead')) return false;
+        }
+        if (kw && !(it.title || '').toLowerCase().includes(kw) && !(it.projectName || '').toLowerCase().includes(kw) && !it.id.includes(kw)) {
+          return false;
+        }
+        return true;
+      });
+
+      state.batchIds=items.filter(it=>(isPush?['local_only','local_ahead']:['peer_only','peer_ahead']).includes(it.status)).map(it=>it.id);
+      $('dualBatchBtn').disabled=!state.batchIds.length||state.busy;
+      $('dualBatchBtn').textContent=(isPush?'推回当前列表':'拉取当前列表')+' ('+state.batchIds.length+')';
+      if (!items.length) {
+        wrap.innerHTML = `<div class="empty">${isPush ? '本机没有需要推回对端的差异会话' : '对端没有需要拉取到本机的差异会话'}。<br>勾选上方「显示已同步」可浏览全部 ${db.counts?.total || 0} 条会话。</div>`;
+        return;
+      }
+
+      wrap.innerHTML = items.map((it) => {
+        const meta = DUAL_STATUS_META[it.status] || { label: it.status, cls: 'synced' };
+        const selected = state.selected && state.selected.source === 'dualboot' && state.selected.id === it.id;
+        const stepDiff = `本机 ${it.localSteps} ⇄ 对端 ${it.peerSteps}`;
+        return `
+          <div class="card ${selected ? 'selected' : ''}" data-dual-id="${escapeHtml(it.id)}" style="margin-bottom:4px;">
+            <div class="card-title">
+              <span class="text" title="${escapeHtml(it.title)}">${escapeHtml(it.title)}</span>
+              <span class="db-badge ${meta.cls}">${meta.label}</span>
+            </div>
+            <div class="card-meta" style="margin-top:3px;">
+              <span>${escapeHtml(it.projectName)}</span>
+              <span>${stepDiff} ${escapeHtml(it.reason)}</span>
+              <span>${fmtTime(it.updatedAt)}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      wrap.querySelectorAll('[data-dual-id]').forEach((card) => {
+        card.addEventListener('click', () => {
+          const id = card.getAttribute('data-dual-id');
+          const item = items.find((x) => x.id === id);
+          if (item) selectDualbootItem(item);
+        });
+      });
+    }
+
+    async function selectDualbootItem(item) {
+      state.selected = { source: 'dualboot', item, id: item.id };
+      renderDualbootList();
+
+      $('detailEmpty').style.display = 'none';
+      $('drawer').style.display = 'flex';
+      $('toAgyOptions').style.display = 'none';
+      $('toCodexOptions').style.display = 'none';
+      $('dualbootOptions').style.display = 'flex';
+
+      const isPush = state.tab === 'agy-to-ext';
+      const meta = DUAL_STATUS_META[item.status] || { label: item.status };
+      $('drawerTitle').textContent = item.title;
+      $('drawerCwd').textContent = `${item.projectName}${item.cwd ? ' · ' + item.cwd : ''}`;
+      $('drawerCount').textContent = `本机 ${item.localSteps} 步 ⇄ 对端 ${item.peerSteps} 步`;
+      $('dualDetailStatus').textContent = `状态：${meta.label} · ID: ${item.id.slice(0, 8)}`;
+
+      const canPull = item.status === 'peer_only' || item.status === 'peer_ahead';
+      const canPush = item.status === 'local_only' || item.status === 'local_ahead';
+      const singleBtn = $('dualSingleSyncBtn');
+      const pushRow = $('dualPushConfirmRow');
+      $('dualPushConfirmChk').checked = false;
+
+      if (isPush) {
+        pushRow.style.display = canPush ? 'flex' : 'none';
+        singleBtn.className = canPush ? 'btn btn-warn' : 'btn';
+        singleBtn.textContent = canPush ? '推回此会话到对端系统' : (item.status === 'conflict' ? '双端分叉已保护（禁止直接覆盖）' : '当前无需推回');
+        singleBtn.disabled = !canPush || state.busy;
+      } else {
+        pushRow.style.display = 'none';
+        singleBtn.className = canPull ? 'btn btn-ok' : 'btn';
+        singleBtn.textContent = canPull ? '拉取此会话到本机' : (item.status === 'conflict' ? '双端分叉已保护（禁止直接覆盖）' : '当前无需拉取');
+        singleBtn.disabled = !canPull || state.busy;
+      }
+      $('dualDrawerFinalizeBtn').style.display = state.dualboot?.hasPendingFinalize ? '' : 'none';
+
+      $('previewBox').innerHTML = '<div class="empty" style="padding:12px;">正在读取较新一侧的对话预览...</div>';
+      const previewSide = (item.status === 'local_only' || item.status === 'local_ahead') ? 'local' : 'peer';
+      try {
+        const preview = await callApi('/api/dualboot/preview', { id: item.id, side: previewSide });
+        const recent = (preview.messages || []).slice(-24).map((m) => ({ ...m, cleanText: cleanPreviewText(m.text) })).filter((m) => m.cleanText);
+        if (!recent.length) {
+          $('previewBox').innerHTML = '<div class="empty" style="padding:12px;">该会话暂无可读纯文本消息摘录（二进制步骤仍可完整同步）。</div>';
+          return;
+        }
+        $('previewBox').innerHTML = recent.map((m) => `
+          <div class="msg ${m.role === 'user' ? 'user' : 'assistant'}">
+            <div class="msg-role">${m.role === 'user' ? '用户' : 'Antigravity'} (${previewSide === 'local' ? '本机' : '对端'})</div>
+            <div>${escapeHtml(m.cleanText.slice(0, 1200))}${m.cleanText.length > 1200 ? ' ...' : ''}</div>
+          </div>
+        `).join('');
+        $('previewBox').scrollTop = $('previewBox').scrollHeight;
+      } catch (err) {
+        $('previewBox').innerHTML = `<div class="empty" style="padding:12px;">预览失败：${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    async function runDualbootSync(direction, conversationIds, batch=false) {
+      if(state.busy || !conversationIds?.length) return;
+      const checkbox=$(batch?'batchConfirmed':'dualPushConfirmChk');
+      const checked=checkbox.checked;
+      if(state.dualboot.items.some(i=>!i.snapshot)) return showToast('请重新加载插件服务后再试',true);
+      const expected=Object.fromEntries(state.dualboot.items.filter(i=>conversationIds.includes(i.id)).map(i=>[i.id,i.snapshot]));
+      const confirmWritePeer=direction==='push';
+      if(confirmWritePeer){
+        if(!checked) return showToast('请先勾选确认写回对端',true);
+        if(!window.confirm(`确认向 ${state.dualboot.config.peerGeminiDir} 写回所选 ${conversationIds.length} 条？请先确认对端已完全关机。将备份受影响文件，并跳过分叉记录。`)) return;
+        checkbox.checked=false;
+      }
+      state.busy=true;
+      updateDualbootBar();
+      try {
+        const res=await callApi('/api/dualboot/sync',{direction,conversationIds,confirmWritePeer,checked,expected});
+        if(!res.ok) throw Error(res.message||'同步未完成');
+        showToast(res.message || (res.needsLocalFinalize ?
+          `已排队 ${res.queuedIds.length} 条，本机尚未修改。保存工作后点击「退出并执行待处理任务」` :
+          `已推回 ${res.syncedIds.length} 条，已备份，保留 ${res.auxSkipped||0} 个对端不同的辅助文件`));
+        await loadDualboot();
+      } catch(err) { showToast('双系统同步失败：'+err.message,true); }
+      finally { state.busy=false; renderDualbootList(); }
+    }
+
+    async function handleDualFinalize() {
+      const ok = window.confirm('请先保存工作。将退出 Antigravity 并执行排队的拉取或回滚，之后尝试重新启动。确认继续？');
+      if (!ok) return;
+      try {
+        const res = await callApi('/api/dualboot/finalize',{confirmed:true});
+        showToast(res.message || '正在退出并执行待处理任务...');
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    async function handleSaveDualConfig() {
+      try {
+        const peerGeminiDir = $('cfgPeerGemini').value.trim();
+        const driveMap = JSON.parse($('cfgDriveMap').value || '{}');
+        const data = await callApi('/api/dualboot/config', { peerGeminiDir, driveMap });
+        state.dualboot = data;
+        showToast('双系统配置已保存并重新扫描');
+        updateProviderUI();
+        renderDualbootList();
+      } catch (err) {
+        showToast(`保存失败（请检查 JSON 格式）：${err.message}`, true);
+      }
+    }
+
+    window.handleDualRollback = async function (backupId) {
+      const ok = window.confirm(`确认从备份快照「${backupId}」恢复受影响文件？`);
+      if (!ok) return;
+      try {
+        const res = await callApi('/api/dualboot/rollback', { backupId, confirmed:true });
+        if(res.needsLocalFinalize) showToast('已安排本机回滚，请切回拉取页并执行待处理任务');
+        else showToast(`已从 ${res.backupId} 恢复 ${res.restored} 个核心文件`);
+        await loadDualboot();
+      } catch (err) {
+        showToast(`回滚失败：${err.message}`, true);
+      }
+    };
+
     window.handleUnlink = async function (pairId) {
       try {
         await callApi('/api/unlink', { pairId });
@@ -1107,7 +1510,11 @@
         $('drawer').style.display = 'none';
         $('detailEmpty').style.display = 'flex';
         updateProviderUI();
-        renderList();
+        if (next === 'dualboot') {
+          loadDualboot();
+        } else {
+          renderList();
+        }
       });
     });
 
@@ -1140,7 +1547,28 @@
       state.search = e.target.value;
       renderList();
     });
-    $('refreshBtn').addEventListener('click', loadOverview);
+    $('refreshBtn').addEventListener('click', () => {
+      if (state.provider === 'dualboot') loadDualboot();
+      else loadOverview();
+    });
+    $('dualShowSyncedChk').addEventListener('change', (e) => {
+      state.dualShowSynced = Boolean(e.target.checked);
+      renderDualbootList();
+    });
+    $('cancelPending').addEventListener('click',async()=>{
+      if(state.busy || !window.confirm('确认取消尚未执行的拉取或回滚？')) return;
+      try { await callApi('/api/dualboot/cancel',{confirmed:true}); await loadDualboot(); }
+      catch(e){ showToast(e.message,true); }
+    });
+    $('dualBatchBtn').addEventListener('click', () => {
+      runDualbootSync(state.tab === 'agy-to-ext' ? 'push' : 'pull', state.batchIds,true);
+    });
+    $('dualSingleSyncBtn').addEventListener('click', () => {
+      if (!state.selected || state.selected.source !== 'dualboot') return;
+      runDualbootSync(state.tab === 'agy-to-ext' ? 'push' : 'pull', [state.selected.id]);
+    });
+    $('dualFinalizeBtn').addEventListener('click', handleDualFinalize);
+    $('dualDrawerFinalizeBtn').addEventListener('click', handleDualFinalize);
     $('copyCodexHandoffBtn').addEventListener('click', copyHandoff);
     $('copyAgyHandoffBtn').addEventListener('click', copyHandoff);
     $('doImportToAgyBtn').addEventListener('click', handleImportToAgy);

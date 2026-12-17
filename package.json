@@ -1,7 +1,7 @@
 {
   "name": "@baixiangguo/agy-codex-sync",
-  "version": "1.3.0",
-  "description": "Windows Antigravity <-> OpenAI Codex / Claude Code bidirectional session sync plugin with left-sidebar quick launch and official right-panel integration (zero dependencies).",
+  "version": "2.0.1",
+  "description": "Antigravity <-> Codex / Claude Code & Dual-Boot (Windows <-> macOS) bidirectional SQLite session sync plugin with left-sidebar quick launch and official right-panel integration (zero dependencies).",
   "type": "module",
   "license": "MIT",
   "author": "s17765152890-gif (based on Yalei888)",
@@ -16,6 +16,10 @@
   "keywords": [
     "antigravity",
     "codex",
+    "claude-code",
+    "dual-boot",
+    "macos",
+    "windows",
     "session-sync",
     "sidecar",
     "plugin"
@@ -33,7 +37,7 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "test": "node --test tests/sync.test.mjs"
+    "test": "node --test tests/sync.test.mjs sidecars/codex_sync/test/dualboot.test.mjs"
   },
   "publishConfig": {
     "access": "public",

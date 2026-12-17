@@ -1,8 +1,8 @@
 {
   "name": "agy-codex-sync",
-  "displayName": "反重力 ⇄ Codex 同步 (Codex Sync)",
-  "version": "1.3.0",
-  "description": "Windows 原生适配的 Antigravity ⇄ Codex / Claude Code 双向会话同步插件（Fork 增强版）：支持左侧栏快捷按钮一键打开/收起官方右侧栏同步面板，可视化浏览三端历史对话、项目自动匹配与一键双向导入。",
+  "displayName": "agy&codex同步",
+  "version": "2.0.1",
+  "description": "跨工具 + 双系统 SQLite 会话同步插件：支持 Antigravity ⇄ Codex / Claude Code 双向会话导入，并内置本机双系统（Windows ⇄ macOS）Antigravity 自同步（语义步骤前缀快进、双向结构化 URI 转换、冲突保护、写回二次确认与退出后复核合入）。",
   "author": {
     "name": "s17765152890-gif (based on Yalei888)",
     "url": "https://github.com/s17765152890-gif"
@@ -11,7 +11,8 @@
   "repository": "https://github.com/s17765152890-gif/agy-codex-sync",
   "logo": "logo.svg",
   "suggestedPrompts": [
-    "打开反重力 ⇄ Codex 同步面板",
+    "打开 agy&codex同步 面板",
+    "扫描本机双系统（Windows ⇄ macOS）会话差异",
     "把 Codex 最近的对话导入到反重力",
     "把当前反重力对话导入到 Codex"
   ]

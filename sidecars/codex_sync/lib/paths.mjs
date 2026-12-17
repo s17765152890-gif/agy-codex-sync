@@ -34,12 +34,15 @@ export function normalizeWinPath(rawPath) {
     } catch {
       p = p.slice(8);
     }
+    if (process.platform !== 'win32' && !/^[A-Za-z]:/.test(p) && !p.startsWith('/')) {
+      p = '/' + p;
+    }
   }
   if (p.startsWith('\\\\?\\')) p = p.slice(4);
   if (p.startsWith('//?/')) p = p.slice(4);
   p = normalize(p).replace(/[\\/]+$/, '');
   if (/^[A-Za-z]:/.test(p)) {
-    p = p[0].toUpperCase() + p.slice(1);
+    p = (p[0].toUpperCase() + p.slice(1)).replace(/\//g, '\\');
   }
   return p;
 }

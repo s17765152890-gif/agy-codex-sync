@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-const INJECT_VERSION = '2.0.0';
+const INJECT_VERSION = '2.1.0';
 const SIDECAR_ID = 'agy-codex-sync/codex_sync';
 
 /**
@@ -51,7 +51,7 @@ export function buildSidebarInjectionScript({ sidecarId = SIDECAR_ID } = {}) {
     const VERSION = ${safeVer};
     const GLOBAL_KEY = '__agyCodexSyncSidebar';
     const BTN_ATTR = 'data-agy-codex-sync-root';
-    const TAB_TITLES = ['反重力 ⇄ Codex 同步', 'Codex 同步'];
+    const TAB_TITLES = ['agy&codex同步', '反重力 ⇄ Codex 同步', 'Codex 同步'];
 
     const prev = globalThis[GLOBAL_KEY];
     if (prev && prev.version === VERSION && prev.sidecarId === SIDECAR_ID) {
@@ -178,8 +178,8 @@ export function buildSidebarInjectionScript({ sidecarId = SIDECAR_ID } = {}) {
         btn.type = 'button';
         btn.setAttribute(BTN_ATTR, 'sidebar-btn');
         btn.className = 'agy-button agy-button-custom inline-flex items-center font-medium transition-colors select-none outline-none cursor-pointer disabled:opacity-50 flex-grow w-full justify-start select-none font-normal min-w-0 gap-1.5 px-2 rounded-lg py-1.5 bg-transparent text-secondary-foreground hover:bg-sidebar-muted hover:text-foreground';
-        btn.title = '打开/收起官方右侧栏「反重力 ⇄ Codex 同步」';
-        btn.innerHTML = '<span class="shrink-0 flex items-center"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 16V4m0 0L3 8m4-4l4 4"/><path d="M17 8v12m0 0l4-4m-4 4l-4-4"/></svg></span><span class="truncate">Codex 同步</span>';
+        btn.title = '打开/收起官方右侧栏「agy&codex同步」';
+        btn.innerHTML = '<span class="shrink-0 flex items-center"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 16V4m0 0L3 8m4-4l4 4"/><path d="M17 8v12m0 0l4-4m-4 4l-4-4"/></svg></span><span class="truncate">agy&amp;codex同步</span>';
         btn.addEventListener('click', () => { void toggleOfficialSidePanel(); });
       }
 
