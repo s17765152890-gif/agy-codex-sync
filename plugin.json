@@ -1,7 +1,7 @@
 {
   "name": "agy-codex-sync",
   "displayName": "agy&codex同步",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "跨工具 + 双系统 SQLite 会话同步插件：支持 Antigravity ⇄ Codex / Claude Code 双向会话导入，并内置本机双系统（Windows ⇄ macOS）Antigravity 自同步（语义步骤前缀快进、双向结构化 URI 转换、冲突保护、写回二次确认与退出后复核合入）。",
   "author": {
     "name": "s17765152890-gif (based on Yalei888)",

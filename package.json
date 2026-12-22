@@ -1,6 +1,6 @@
 {
   "name": "@baixiangguo/agy-codex-sync",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Antigravity <-> Codex / Claude Code & Dual-Boot (Windows <-> macOS) bidirectional SQLite session sync plugin with left-sidebar quick launch and official right-panel integration (zero dependencies).",
   "type": "module",
   "license": "MIT",
