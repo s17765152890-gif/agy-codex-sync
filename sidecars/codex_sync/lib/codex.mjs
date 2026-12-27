@@ -14,9 +14,11 @@ import {
   CODEX_INDEX_FILE,
   CODEX_SESSIONS_DIR,
   CODEX_STATE_DB,
+  forEachJsonlLine,
   generateUuidV7,
   normalizeWinPath,
   pathCompareKey,
+  readFirstLine,
   toExtendedWinPath,
   withSqliteSnapshot,
 } from './paths.mjs';
@@ -206,7 +208,7 @@ export function listCodexSessions({ includeArchived = false, limit = 150 } = {})
 
     for (const f of files) {
       try {
-        const firstLine = readFileSync(f.path, 'utf8').split(/\r?\n/, 1)[0];
+        const firstLine = readFirstLine(f.path);
         if (!firstLine) continue;
         const meta = JSON.parse(firstLine);
         if (meta?.type !== 'session_meta') continue;
@@ -239,82 +241,104 @@ export function listCodexSessions({ includeArchived = false, limit = 150 } = {})
     .slice(0, limit);
 }
 
-export function findCodexRolloutPath(sessionId) {
+function findCodexThreadMeta(sessionId) {
   const fromDb = withSqliteSnapshot(CODEX_STATE_DB, (db) => {
     try {
-      const row = db.prepare('SELECT rollout_path FROM threads WHERE id = ?').get(sessionId);
-      return row?.rollout_path ? normalizeWinPath(row.rollout_path) : '';
+      const row = db
+        .prepare('SELECT rollout_path, cwd, model_provider FROM threads WHERE id = ?')
+        .get(sessionId);
+      if (!row) return null;
+      return {
+        rolloutPath: row.rollout_path ? normalizeWinPath(row.rollout_path) : '',
+        cwd: row.cwd ? normalizeWinPath(row.cwd) : '',
+        modelProvider: row.model_provider || '',
+      };
     } catch {
-      return '';
+      return null;
     }
   });
-  if (fromDb && existsSync(fromDb)) return fromDb;
+  if (fromDb?.rolloutPath && existsSync(fromDb.rolloutPath)) return fromDb;
 
   const files = scanRolloutFiles(CODEX_SESSIONS_DIR);
   const match = files.find((f) => f.includes(sessionId));
-  return match ? normalizeWinPath(match) : '';
+  return {
+    rolloutPath: match ? normalizeWinPath(match) : '',
+    cwd: fromDb?.cwd || '',
+    modelProvider: fromDb?.modelProvider || '',
+  };
 }
 
-export function readCodexMessages(sessionId) {
-  const rolloutPath = findCodexRolloutPath(sessionId);
+export function findCodexRolloutPath(sessionId) {
+  return findCodexThreadMeta(sessionId).rolloutPath;
+}
+
+const CODEX_SKIP_HEAD_RE =
+  /^\s*\{\s*(?:"(?:timestamp|ordinal)"\s*:\s*(?:"[^"]*"|\d+)\s*,\s*)*(?:"type"\s*:\s*"(?:compacted|world_state|token_usage_record|turn_context)"|"type"\s*:\s*"response_item"\s*,\s*"payload"\s*:\s*\{\s*"type"\s*:\s*"(?:custom_tool_call_output|function_call_output|custom_tool_call|function_call|reasoning)"|"type"\s*:\s*"event_msg"\s*,\s*"payload"\s*:\s*\{\s*"type"\s*:\s*"(?!user_message"|agent_message")[^"]+")/;
+
+export function isSkippableCodexLineHead(head) {
+  return CODEX_SKIP_HEAD_RE.test(head);
+}
+
+export async function parseCodexRolloutFile(rolloutPath, sessionId = '') {
   if (!rolloutPath || !existsSync(rolloutPath)) {
-    throw new Error(`找不到 Codex 会话文件: ${sessionId}`);
+    throw new Error(`找不到 Codex 会话文件: ${sessionId || rolloutPath}`);
   }
 
-  const raw = readFileSync(rolloutPath, 'utf8');
   const messages = [];
   let cwd = '';
   let modelProvider = '';
 
-  for (const line of raw.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    let obj;
-    try {
-      obj = JSON.parse(trimmed);
-    } catch {
-      continue;
-    }
-    const ts = obj.timestamp || '';
+  await forEachJsonlLine(
+    rolloutPath,
+    (trimmed) => {
+      let obj;
+      try {
+        obj = JSON.parse(trimmed);
+      } catch {
+        return;
+      }
+      const ts = obj.timestamp || '';
 
-    if (obj.type === 'session_meta' && obj.payload) {
-      if (obj.payload.cwd) cwd = normalizeWinPath(obj.payload.cwd);
-      if (obj.payload.model_provider) modelProvider = obj.payload.model_provider;
-      continue;
-    }
+      if (obj.type === 'session_meta' && obj.payload) {
+        if (obj.payload.cwd) cwd = normalizeWinPath(obj.payload.cwd);
+        if (obj.payload.model_provider) modelProvider = obj.payload.model_provider;
+        return;
+      }
 
-    if (obj.type === 'response_item' && obj.payload?.type === 'message') {
-      const role = obj.payload.role;
-      if (role !== 'user' && role !== 'assistant') continue;
-      let text = extractContentText(obj.payload.content);
-      if (isSystemNoise(text)) continue;
-      if (role === 'user') text = cleanUserText(text);
-      if (!text) continue;
+      if (obj.type === 'response_item' && obj.payload?.type === 'message') {
+        const role = obj.payload.role;
+        if (role !== 'user' && role !== 'assistant') return;
+        let text = extractContentText(obj.payload.content);
+        if (isSystemNoise(text)) return;
+        if (role === 'user') text = cleanUserText(text);
+        if (!text) return;
 
-      const prev = messages[messages.length - 1];
-      if (prev && prev.role === role && prev.text === text) continue;
-      messages.push({ role, text, timestamp: ts });
-    } else if (obj.type === 'event_msg' && obj.payload) {
-      const et = obj.payload.type;
-      if (et === 'user_message' && typeof obj.payload.message === 'string') {
-        const text = cleanUserText(obj.payload.message);
-        if (!isSystemNoise(text)) {
-          const prev = messages[messages.length - 1];
-          if (!prev || prev.role !== 'user' || prev.text !== text) {
-            messages.push({ role: 'user', text, timestamp: ts });
+        const prev = messages[messages.length - 1];
+        if (prev && prev.role === role && prev.text === text) return;
+        messages.push({ role, text, timestamp: ts });
+      } else if (obj.type === 'event_msg' && obj.payload) {
+        const et = obj.payload.type;
+        if (et === 'user_message' && typeof obj.payload.message === 'string') {
+          const text = cleanUserText(obj.payload.message);
+          if (!isSystemNoise(text)) {
+            const prev = messages[messages.length - 1];
+            if (!prev || prev.role !== 'user' || prev.text !== text) {
+              messages.push({ role: 'user', text, timestamp: ts });
+            }
           }
-        }
-      } else if (et === 'agent_message' && typeof obj.payload.message === 'string') {
-        const text = obj.payload.message.trim();
-        if (text) {
-          const prev = messages[messages.length - 1];
-          if (!prev || prev.role !== 'assistant' || prev.text !== text) {
-            messages.push({ role: 'assistant', text, timestamp: ts });
+        } else if (et === 'agent_message' && typeof obj.payload.message === 'string') {
+          const text = obj.payload.message.trim();
+          if (text) {
+            const prev = messages[messages.length - 1];
+            if (!prev || prev.role !== 'assistant' || prev.text !== text) {
+              messages.push({ role: 'assistant', text, timestamp: ts });
+            }
           }
         }
       }
-    }
-  }
+    },
+    { shouldSkipHead: isSkippableCodexLineHead }
+  );
 
   return {
     id: sessionId,
@@ -322,6 +346,19 @@ export function readCodexMessages(sessionId) {
     cwd,
     modelProvider,
     messages,
+  };
+}
+
+export async function readCodexMessages(sessionId) {
+  const meta = findCodexThreadMeta(sessionId);
+  if (!meta.rolloutPath || !existsSync(meta.rolloutPath)) {
+    throw new Error(`找不到 Codex 会话文件: ${sessionId}`);
+  }
+  const parsed = await parseCodexRolloutFile(meta.rolloutPath, sessionId);
+  return {
+    ...parsed,
+    cwd: meta.cwd || parsed.cwd,
+    modelProvider: meta.modelProvider || parsed.modelProvider,
   };
 }
 

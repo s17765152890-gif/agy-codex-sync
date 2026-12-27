@@ -5,8 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
+  isSkippableCodexLineHead,
   listCodexProjects,
   listCodexSessions,
+  parseCodexRolloutFile,
   readCodexMessages,
 } from '../sidecars/codex_sync/lib/codex.mjs';
 import {
@@ -23,7 +25,12 @@ import {
   readPowertoolsTypography,
 } from '../sidecars/codex_sync/lib/antigravity.mjs';
 import { buildHandoffPrompt } from '../sidecars/codex_sync/lib/sync-engine.mjs';
-import { normalizeWinPath, generateUuidV7 } from '../sidecars/codex_sync/lib/paths.mjs';
+import {
+  forEachJsonlLine,
+  generateUuidV7,
+  normalizeWinPath,
+  readFirstLine,
+} from '../sidecars/codex_sync/lib/paths.mjs';
 import {
   buildSidebarInjectionScript,
   resolveDevToolsPortFile,
@@ -39,7 +46,7 @@ test('generateUuidV7 returns valid v7 UUID format', () => {
   assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });
 
-test('listCodexSessions and readCodexMessages read real local Codex data safely', () => {
+test('listCodexSessions and readCodexMessages read real local Codex data safely', async () => {
   const sessions = listCodexSessions({ limit: 10 });
   const projects = listCodexProjects();
   assert.ok(Array.isArray(sessions));
@@ -49,9 +56,78 @@ test('listCodexSessions and readCodexMessages read real local Codex data safely'
     assert.ok(first.id);
     assert.ok(first.title);
     if (first.exists) {
-      const detail = readCodexMessages(first.id);
+      const detail = await readCodexMessages(first.id);
       assert.ok(Array.isArray(detail.messages));
     }
+  }
+});
+
+test('readFirstLine and streaming JSONL parser handle chunk-split UTF-8 and giant compacted/tool lines safely', async () => {
+  const tmpFile = join(tmpdir(), `codex-stream-${randomUUID()}.jsonl`);
+  try {
+    const metaLine = JSON.stringify({
+      timestamp: '2026-12-27T01:00:00.000Z',
+      ordinal: 0,
+      type: 'session_meta',
+      payload: { id: 'test-stream', cwd: '\\\\?\\E:\\FirstLight', model_provider: 'openai' },
+    });
+    const hugeCompacted = JSON.stringify({
+      timestamp: '2026-12-27T01:01:00.000Z',
+      ordinal: 1,
+      type: 'compacted',
+      payload: { message: '', replacement_history: [{ blob: 'X'.repeat(200_000) }] },
+    });
+    const hugeToolOut = JSON.stringify({
+      timestamp: '2026-12-27T01:02:00.000Z',
+      ordinal: 2,
+      type: 'response_item',
+      payload: { type: 'custom_tool_call_output', output: 'Y'.repeat(150_000) },
+    });
+    const trickyUserText = '请解释一下 "type":"compacted" 和中文多字节边界：把星空运上山🌟';
+    const userMsg = JSON.stringify({
+      timestamp: '2026-12-27T01:03:00.000Z',
+      ordinal: 3,
+      type: 'response_item',
+      payload: {
+        type: 'message',
+        role: 'user',
+        content: [{ type: 'input_text', text: trickyUserText }],
+      },
+    });
+    const asstMsg = JSON.stringify({
+      timestamp: '2026-12-27T01:04:00.000Z',
+      ordinal: 4,
+      type: 'response_item',
+      payload: {
+        type: 'message',
+        role: 'assistant',
+        content: [{ type: 'output_text', text: '已收到，流式解析正常！' }],
+      },
+    });
+    writeFileSync(tmpFile, [metaLine, hugeCompacted, hugeToolOut, userMsg, asstMsg].join('\n'), 'utf8');
+
+    assert.equal(readFirstLine(tmpFile), metaLine);
+    assert.equal(isSkippableCodexLineHead(hugeCompacted.slice(0, 512)), true);
+    assert.equal(isSkippableCodexLineHead(hugeToolOut.slice(0, 512)), true);
+    assert.equal(isSkippableCodexLineHead(userMsg.slice(0, 512)), false);
+
+    // Force tiny chunks (17 bytes) to stress multi-byte UTF-8 and line boundary handling
+    const kept = [];
+    await forEachJsonlLine(tmpFile, (line) => kept.push(line), {
+      shouldSkipHead: isSkippableCodexLineHead,
+      highWaterMark: 17,
+      maxLineBytes: 4096,
+    });
+    assert.equal(kept.length, 3);
+
+    const parsed = await parseCodexRolloutFile(tmpFile, 'test-stream');
+    assert.equal(parsed.cwd, 'E:\\FirstLight');
+    assert.equal(parsed.modelProvider, 'openai');
+    assert.equal(parsed.messages.length, 2);
+    assert.equal(parsed.messages[0].text, trickyUserText);
+    assert.equal(parsed.messages[1].text, '已收到，流式解析正常！');
+  } finally {
+    try { unlinkSync(tmpFile); } catch {}
   }
 });
 
@@ -60,7 +136,7 @@ test('listAgySessions and readAgyMessages read real local Antigravity data safel
   assert.ok(Array.isArray(sessions));
   const withTranscript = sessions.find((s) => s.hasTranscript);
   if (withTranscript) {
-    const detail = readAgyMessages(withTranscript.id);
+    const detail = await readAgyMessages(withTranscript.id);
     assert.ok(Array.isArray(detail.messages));
     const handoff = buildHandoffPrompt({
       sourceLabel: 'Antigravity',

@@ -161,7 +161,7 @@ export async function importCodexToAgy({
   autoMatchProject = true,
   maxChars = 28000,
 }) {
-  const codexData = readCodexMessages(codexId);
+  const codexData = await readCodexMessages(codexId);
   if (!codexData.messages.length) {
     throw new Error('该 Codex 会话中没有可提取的对话消息。');
   }
@@ -232,7 +232,7 @@ export async function importCodexToAgy({
   };
 }
 
-export function importAgyToCodex({
+export async function importAgyToCodex({
   agyId,
   customTitle = '',
   targetCwd = '',
@@ -240,7 +240,7 @@ export function importAgyToCodex({
   modelProvider = '',
   registerInSqlite = true,
 }) {
-  const agyData = readAgyMessages(agyId);
+  const agyData = await readAgyMessages(agyId);
   if (!agyData.messages.length) {
     throw new Error('该反重力会话中没有可提取的对话消息。');
   }
@@ -373,13 +373,13 @@ export async function importClaudeToAgy({
   };
 }
 
-export function importAgyToClaude({
+export async function importAgyToClaude({
   agyId,
   customTitle = '',
   targetCwd = '',
   targetProjectSlug = '',
 }) {
-  const agyData = readAgyMessages(agyId);
+  const agyData = await readAgyMessages(agyId);
   if (!agyData.messages.length) {
     throw new Error('该反重力会话中没有可提取的对话消息。');
   }

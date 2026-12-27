@@ -1,4 +1,13 @@
-import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import {
+  closeSync,
+  copyFileSync,
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readSync,
+  rmSync,
+} from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, normalize } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -106,4 +115,153 @@ export function generateUuidV7() {
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/**
+ * Read only the first line of a text file without loading the entire file into memory.
+ */
+export function readFirstLine(filePath, maxBytes = 262144) {
+  let fd = null;
+  try {
+    fd = openSync(filePath, 'r');
+    const chunks = [];
+    let total = 0;
+    const buf = Buffer.allocUnsafe(16384);
+    while (total < maxBytes) {
+      const toRead = Math.min(buf.length, maxBytes - total);
+      const bytesRead = readSync(fd, buf, 0, toRead, total);
+      if (bytesRead <= 0) break;
+      const slice = buf.subarray(0, bytesRead);
+      const nl = slice.indexOf(0x0a);
+      if (nl !== -1) {
+        chunks.push(Buffer.from(slice.subarray(0, nl)));
+        break;
+      }
+      chunks.push(Buffer.from(slice));
+      total += bytesRead;
+    }
+    return Buffer.concat(chunks).toString('utf8').replace(/\r$/, '');
+  } catch {
+    return '';
+  } finally {
+    if (fd !== null) {
+      try { closeSync(fd); } catch {}
+    }
+  }
+}
+
+/**
+ * Stream a JSONL file line-by-line at the byte level so files larger than V8's
+ * ~512 MiB string limit (and giant compacted/tool-output lines) never throw
+ * ERR_STRING_TOO_LONG or exhaust memory.
+ */
+export async function forEachJsonlLine(
+  filePath,
+  onLine,
+  { shouldSkipHead = null, maxLineBytes = 64 * 1024 * 1024, highWaterMark = 1024 * 1024 } = {}
+) {
+  const HEAD_PROBE_BYTES = 512;
+  const stream = createReadStream(filePath, { highWaterMark });
+  let parts = [];
+  let bufferedBytes = 0;
+  let skipping = false;
+  let headChecked = false;
+
+  const maybeSkipBuffered = () => {
+    if (!shouldSkipHead || headChecked || bufferedBytes === 0) return;
+    const headLen = Math.min(bufferedBytes, HEAD_PROBE_BYTES);
+    let headBuf;
+    if (parts.length === 1) {
+      headBuf = parts[0].subarray(0, headLen);
+    } else {
+      const tmp = Buffer.allocUnsafe(headLen);
+      let off = 0;
+      for (const p of parts) {
+        const take = Math.min(p.length, headLen - off);
+        p.copy(tmp, off, 0, take);
+        off += take;
+        if (off >= headLen) break;
+      }
+      headBuf = tmp;
+    }
+    headChecked = true;
+    if (shouldSkipHead(headBuf.toString('utf8'))) {
+      skipping = true;
+      parts = [];
+      bufferedBytes = 0;
+    }
+  };
+
+  for await (const chunk of stream) {
+    let start = 0;
+    while (start < chunk.length) {
+      const nl = chunk.indexOf(0x0a, start);
+      if (nl === -1) {
+        if (!skipping) {
+          const tail = chunk.subarray(start);
+          if (tail.length > 0) {
+            if (bufferedBytes + tail.length > maxLineBytes) {
+              skipping = true;
+              parts = [];
+              bufferedBytes = 0;
+            } else {
+              parts.push(tail);
+              bufferedBytes += tail.length;
+              if (bufferedBytes >= HEAD_PROBE_BYTES && !headChecked) {
+                maybeSkipBuffered();
+              }
+            }
+          }
+        }
+        break;
+      }
+
+      if (skipping) {
+        skipping = false;
+        headChecked = false;
+        parts = [];
+        bufferedBytes = 0;
+        start = nl + 1;
+        continue;
+      }
+
+      const slice = chunk.subarray(start, nl);
+      if (parts.length === 0) {
+        if (slice.length > 0 && slice.length <= maxLineBytes) {
+          const skip =
+            shouldSkipHead &&
+            shouldSkipHead(slice.subarray(0, Math.min(slice.length, HEAD_PROBE_BYTES)).toString('utf8'));
+          if (!skip) {
+            const line = slice.toString('utf8').trim();
+            if (line) onLine(line);
+          }
+        }
+      } else {
+        if (bufferedBytes + slice.length <= maxLineBytes) {
+          if (slice.length > 0) {
+            parts.push(slice);
+            bufferedBytes += slice.length;
+          }
+          if (!headChecked) maybeSkipBuffered();
+          if (!skipping && parts.length > 0) {
+            const line = Buffer.concat(parts).toString('utf8').trim();
+            if (line) onLine(line);
+          }
+        }
+        parts = [];
+        bufferedBytes = 0;
+      }
+      skipping = false;
+      headChecked = false;
+      start = nl + 1;
+    }
+  }
+
+  if (!skipping && parts.length > 0 && bufferedBytes <= maxLineBytes) {
+    if (!headChecked) maybeSkipBuffered();
+    if (!skipping && parts.length > 0) {
+      const line = Buffer.concat(parts).toString('utf8').trim();
+      if (line) onLine(line);
+    }
+  }
 }

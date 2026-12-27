@@ -16,7 +16,7 @@ import { dirname, join, resolve, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { DATA_DIR, HOME } from './paths.mjs';
+import { DATA_DIR, HOME, forEachJsonlLine } from './paths.mjs';
 
 import { atomic, checkTarget, commitFiles, digest, exclusive, hashFile, identities, inside, readBackup, restoreBackup, validateId } from './dualboot-files.mjs';
 import { mkdtempSync } from 'node:fs';
@@ -747,7 +747,7 @@ export function scanDualbootDiff(configOverride = null) {
 // 6. Preview Dual-Boot Session (reads latest side's brain/transcript.jsonl)
 // =============================================================================
 
-export function previewDualbootSession(cid, side = 'peer', configOverride = null) {
+export async function previewDualbootSession(cid, side = 'peer', configOverride = null) {
   const cfg = configOverride ? { ...getDualbootConfig(), ...configOverride } : getDualbootConfig();
   const root=side==='local' ? cfg.localGeminiDir : cfg.peerGeminiDir;
   if(!root || !isAbsolute(root)) throw Error('会话目录不可用');
@@ -770,11 +770,9 @@ export function previewDualbootSession(cid, side = 'peer', configOverride = null
 
   const messages = [];
   for (const fp of candidates) {
-    const raw = readFileSync(fp, 'utf8');
-    for (const line of raw.split(/\r?\n/)) {
-      if (!line.trim()) continue;
+    await forEachJsonlLine(fp, (line) => {
       let obj;
-      try { obj = JSON.parse(line); } catch { continue; }
+      try { obj = JSON.parse(line); } catch { return; }
       if (obj.type === 'USER_INPUT' && obj.source === 'USER_EXPLICIT') {
         const c = String(obj.content || '');
         const m = /<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>/.exec(c);
@@ -785,7 +783,7 @@ export function previewDualbootSession(cid, side = 'peer', configOverride = null
       } else if (obj.type === 'PLANNER_RESPONSE' && typeof obj.content === 'string' && obj.content.trim()) {
         messages.push({ role: 'assistant', text: obj.content.trim(), timestamp: obj.created_at || '' });
       }
-    }
+    });
   }
 
   return {

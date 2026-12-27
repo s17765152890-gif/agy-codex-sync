@@ -101,7 +101,7 @@ app.api('/api/preview', async (data = {}) => {
   if (!id) throw new Error('缺少会话 ID');
 
   if (source === 'codex') {
-    const res = readCodexMessages(id);
+    const res = await readCodexMessages(id);
     const previewMsgs = res.messages.slice(-24);
     const handoffText = buildHandoffPrompt({
       sourceLabel: 'Codex',
@@ -151,7 +151,7 @@ app.api('/api/preview', async (data = {}) => {
   }
 
   if (source === 'agy') {
-    const res = readAgyMessages(id);
+    const res = await readAgyMessages(id);
     const previewMsgs = res.messages.slice(-24);
     const targetLabel = data.target === 'claude' ? 'Claude Code' : 'Codex';
     const handoffText = buildHandoffPrompt({

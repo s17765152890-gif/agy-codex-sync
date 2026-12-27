@@ -4,6 +4,7 @@ import {
   AGY_BRAIN_DIR,
   AGY_DIR,
   AGY_SUMMARIES_DB,
+  forEachJsonlLine,
   normalizeWinPath,
   pathCompareKey,
   withSqliteSnapshot,
@@ -104,7 +105,7 @@ export async function listAgySessions({ includeArchived = false, limit = 150 } =
         for (const c of res.conversations || []) {
           if (!c?.id) continue;
           const dbRow = dbMap.get(c.id);
-          const updatedAt = c.state?.lastModifiedTime || c.updatedAt || dbRow?.updatedAt || '';
+          const updatedAt = c.state?.updateTime || c.state?.lastModifiedTime || c.updatedAt || dbRow?.updatedAt || '';
           const title = c.annotations?.title || c.metadata?.title || c.state?.summary || dbRow?.title || '(无标题)';
           const cwd =
             normalizeWinPath(c.metadata?.workspaceUris?.[0] || '') ||
@@ -173,23 +174,20 @@ function extractUserRequestText(raw) {
   return raw.trim();
 }
 
-export function readAgyMessages(conversationId) {
+export async function readAgyMessages(conversationId) {
   const transcriptPath = getTranscriptPath(conversationId);
   if (!existsSync(transcriptPath)) {
     throw new Error(`找不到反重力会话记录文件: ${transcriptPath}`);
   }
 
-  const raw = readFileSync(transcriptPath, 'utf8');
   const messages = [];
 
-  for (const line of raw.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
+  await forEachJsonlLine(transcriptPath, (trimmed) => {
     let obj;
     try {
       obj = JSON.parse(trimmed);
     } catch {
-      continue;
+      return;
     }
 
     const ts = obj.created_at || '';
@@ -202,7 +200,7 @@ export function readAgyMessages(conversationId) {
       const text = obj.content.trim();
       messages.push({ role: 'assistant', text, timestamp: ts });
     }
-  }
+  });
 
   const dbRow = readSummariesDbMap(500).get(conversationId);
   return {

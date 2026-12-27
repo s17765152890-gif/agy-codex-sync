@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 const privateData=mkdtempSync(join(tmpdir(),'agy-tests-'));
 process.env.ANTIGRAVITY_EXECUTABLE_DATA_DIR=privateData;
@@ -266,7 +266,7 @@ test('Isolated end-to-end bidirectional scan, pull, push, conflict guard, and ro
     assert.ok(wPb.has('conv-mac-ahead'));
 
     // D. Rollback the push backup and confirm Windows returns to 3 steps on conv-mac-ahead!
-    const bakId = pushRes.backupDir.split('/').pop();
+    const bakId = basename(pushRes.backupDir);
     const brainFile=join(winAgy,'brain','conv-mac-only','.system_generated','logs','transcript.jsonl');
     const oldText=readFileSync(brainFile);
     writeFileSync(brainFile,'newer');
@@ -309,7 +309,7 @@ test('Isolated end-to-end bidirectional scan, pull, push, conflict guard, and ro
     assert.equal(pbGetStr(mBlob, 7), macUri);
     mConvDb.close();
 
-    rollbackDualbootBackup(pullRes.backupDir.split('/').pop(),true,testCfg);
+    rollbackDualbootBackup(basename(pullRes.backupDir),true,testCfg);
     finalizePending(testCfg);
     assert.deepEqual(readFileSync(dst),original);
     // Clean up test backups & staging created inside DATA_DIR during isolated test
